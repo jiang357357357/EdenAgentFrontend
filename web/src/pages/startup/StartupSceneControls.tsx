@@ -1,19 +1,21 @@
 import { ChevronDown } from 'lucide-react'
 import type { RuntimeOrigin } from '../../lib/runtime-origin'
 import { StartupSceneToolbar } from './StartupSceneToolbar'
+import { MainWindowControls, usesCustomMainTitlebar } from '../../components/layout/MainWindowControls'
 
 interface Props {
   phase: string; night: boolean; ready: boolean; pose: string; poseCount: number
-  origin: RuntimeOrigin; isSubmitting: boolean
+  origin: RuntimeOrigin; isSubmitting: boolean; showWindowControls: boolean
   onChooseOrigin(origin: RuntimeOrigin): void
   onChooseLighting(night: boolean): void
   onNextPose(): void
   onSkip(): void
 }
-export function StartupSceneControls({ phase, night, ready, pose, poseCount, origin, isSubmitting, onChooseOrigin, onChooseLighting, onNextPose, onSkip }: Props) {
+export function StartupSceneControls({ phase, night, ready, pose, poseCount, origin, isSubmitting, showWindowControls, onChooseOrigin, onChooseLighting, onNextPose, onSkip }: Props) {
+  const customTitlebar = showWindowControls && usesCustomMainTitlebar()
   return <>
-    <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-scrim/30 to-transparent px-6 py-5 text-xs tracking-[.2em]">
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+    <header className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-scrim/30 to-transparent px-6 py-5 text-xs tracking-[.2em] ${customTitlebar ? 'desktop-drag-region' : ''}`}>
+      <div className="desktop-no-drag flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
         <label className="pointer-events-auto flex items-center gap-2 tracking-normal">
           <span className="relative text-text">
             <select aria-label="运行模式" value={origin} disabled={phase !== 'room' || isSubmitting}
@@ -25,8 +27,11 @@ export function StartupSceneControls({ phase, night, ready, pose, poseCount, ori
           </span>
         </label>
       </div>
-      <StartupSceneToolbar night={night} ready={ready} pose={pose} poseCount={poseCount} disabled={phase !== 'room' || isSubmitting}
-        onChooseLighting={onChooseLighting} onNextPose={onNextPose} />
+      <div className="desktop-no-drag flex items-center gap-2">
+        <StartupSceneToolbar night={night} ready={ready} pose={pose} poseCount={poseCount} disabled={phase !== 'room' || isSubmitting}
+          onChooseLighting={onChooseLighting} onNextPose={onNextPose} />
+        {customTitlebar && <MainWindowControls />}
+      </div>
     </header>
     {phase !== 'login' && (!ready || phase !== 'room') ? <button type="button" onClick={onSkip}
       className="absolute bottom-6 right-6 rounded-full border border-highlight/35 bg-scrim/60 px-4 py-2 text-sm">

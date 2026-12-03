@@ -1,4 +1,3 @@
-import { pageEnterMotion } from "../../lib/page-motion"
 import { ConnectorHistory } from './ConnectorHistory'
 import { ConnectorCredential } from './ConnectorCredential'
 import { ConnectorPermissions } from './ConnectorPermissions'
@@ -25,7 +24,6 @@ import {
   TestTube2,
   X,
 } from "lucide-react"
-import { motion } from "motion/react"
 import {
   createConnector,
   listConnectorCatalog,
@@ -238,9 +236,7 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
   const outputCapabilities = visibleCapabilities.filter((item) => item.direction === "output")
 
   return (
-    <motion.main
-      key="connectors"
-      {...pageEnterMotion}
+    <main
       className="theme-page surface-scrollbars grid h-full min-h-0 grid-cols-[29%_34%_minmax(0,1fr)] bg-bg text-text"
     >
       <aside className="flex min-h-0 min-w-0 flex-col border-r border-border bg-bg p-5">
@@ -288,7 +284,7 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
         )}
         <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto">
           {loading && connectors.length === 0 ? (
-            <div className="flex h-32 items-center justify-center text-sm text-text-muted">
+            <div data-page-loading="" className="flex h-32 items-center justify-center text-sm text-text-muted">
               <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
               读取连接器
             </div>
@@ -648,6 +644,6 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       )}
-    </motion.main>
+    </main>
   )
 }

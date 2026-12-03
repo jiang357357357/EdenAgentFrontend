@@ -575,6 +575,7 @@ export interface RuntimeSession {
   messages: Record<string, RuntimeMessage>
   deletedMessageIds?: string[]
   turnTimings?: Record<string, TurnTiming>
+  activeTurnID?: string
   createdAt?: number
   updatedAt?: number
   hydrated: boolean

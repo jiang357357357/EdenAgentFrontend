@@ -49,6 +49,25 @@ function textMessage(id, text, createdAt, turnID) {
   }
 }
 
+test("steer acknowledgements match the message ID even when the current turn has identical user text", () => {
+  const turnID = "active-turn"
+  const original = textMessage("original-user", "一样的内容", 1_900, turnID)
+  const first = pushLocalUserMessage(sessionID, "一样的内容", [], { followUp: true, clientUserMessageId: "first" })
+  const second = pushLocalUserMessage(sessionID, "一样的内容", [], { followUp: true, clientUserMessageId: "second" })
+  let state = runtimeReducer(createState(), hydrateSessionMessages(sessionID, { items: [original], hasMore: false }))
+  for (const action of [first, second]) {
+    state = runtimeReducer(state, action)
+    state = runtimeReducer(state, acceptLocalUserMessage(sessionID, action.messageID, turnID))
+    assert.equal(state.sessions[sessionID].messages[action.messageID].deliveryState, "queued")
+  }
+  const confirmed = textMessage(first.messageID, "一样的内容", 2_000, turnID)
+  state = runtimeReducer(state, hydrateSessionMessages(sessionID, { items: [original, confirmed], hasMore: false }))
+  assert.equal(state.sessions[sessionID].messages[first.messageID].deliveryState, undefined)
+  assert.equal(state.sessions[sessionID].messages[second.messageID].deliveryState, "queued")
+  state = runtimeReducer(state, applyRuntimeEvent({ type: "message.steer_failed", properties: { sessionID, messageID: second.messageID } }))
+  assert.equal(state.sessions[sessionID].messages[second.messageID].deliveryState, "failed")
+})
+
 test("renders a submitted user message immediately and marks it queued after RPC acceptance", () => {
   const action = pushLocalUserMessage(sessionID, "立即显示", [], { createdAt: 2_000 })
   let state = runtimeReducer(createState(), action)

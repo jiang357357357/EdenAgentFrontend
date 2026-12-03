@@ -119,6 +119,30 @@ test("cancelling a stale reserved revision unblocks the next speech group", asyn
   assert.deepEqual(played, ["fresh"])
 })
 
+test("a play group settles after its last running task, independently of other groups", async () => {
+  const queue = new SpeechPlaybackQueue()
+  const running = deferred()
+  const release = deferred()
+  const settled = []
+  queue.reserveGroup("current", [0], () => settled.push("current"))
+  queue.reserveGroup("waiting", [1], () => settled.push("waiting"))
+  queue.enqueue({ id: "part", group: "current", order: [0, 0], run: async () => {
+    running.resolve()
+    await release.promise
+  } })
+  await running.promise
+  queue.cancelGroup("current")
+  queue.reserveGroup("current", [0], () => settled.push("replacement"))
+  queue.sealGroup("current")
+  assert.deepEqual(settled, [])
+  release.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(settled, ["current", "replacement"])
+  queue.sealGroup("waiting")
+  await queue.whenIdle()
+  assert.deepEqual(settled, ["current", "replacement", "waiting"])
+})
+
 test("replacing a reserved revision in one tick does not report a false idle gap", async () => {
   const queue = new SpeechPlaybackQueue()
   queue.reserveGroup("revision", [0])
@@ -199,63 +223,76 @@ test("cancelling one playback scope preserves the active clip and unrelated pend
   assert.deepEqual(events, ["a:active:start", "a:active:end", "b:pending"])
 })
 
-test("synthesis is serial inside one lane and parallel across messages", async () => {
+test("speech chunks can finish synthesis out of order and still play in segment order", async () => {
   const scheduler = new SpeechSynthesisScheduler()
+  const playback = new SpeechPlaybackQueue()
   const releaseFirst = deferred()
-  const events = []
+  const synthesisEvents = []
+  const played = []
 
   const first = scheduler.schedule("message-a", async () => {
-    events.push("a1:start")
+    synthesisEvents.push("a1:start")
     await releaseFirst.promise
-    events.push("a1:end")
+    return "a1"
   })
   const second = scheduler.schedule("message-a", async () => {
-    events.push("a2")
+    synthesisEvents.push("a2:complete")
+    return "a2"
   })
   const other = scheduler.schedule("message-b", async () => {
-    events.push("b1")
+    synthesisEvents.push("b1:complete")
+    return "b1"
   })
 
-  await other
-  assert.deepEqual(events, ["a1:start", "b1"])
+  for (const [id, order, audio] of [
+    ["a1", [0, 0], first],
+    ["a2", [0, 1], second],
+    ["b1", [1, 0], other],
+  ]) {
+    playback.enqueue({ id, order, run: async () => { played.push(await audio) } })
+  }
+
+  await Promise.all([second, other])
+  assert.deepEqual(synthesisEvents, ["a1:start", "a2:complete", "b1:complete"])
+  assert.deepEqual(played, [])
+
   releaseFirst.resolve()
-  await Promise.all([first, second])
-  assert.deepEqual(events, ["a1:start", "b1", "a1:end", "a2"])
-  await Promise.resolve()
+  await playback.whenIdle()
+  assert.deepEqual(played, ["a1", "a2", "b1"])
   assert.equal(scheduler.laneCount, 0)
 })
 
-test("cancelling synthesis prevents stale queued work from entering a new turn", async () => {
+test("bounded synthesis submissions discard stale queued work when a new turn starts", async () => {
   const scheduler = new SpeechSynthesisScheduler()
   const releaseActive = deferred()
-  const activeStarted = deferred()
   const events = []
 
-  const active = scheduler.schedule("message", async () => {
-    events.push("old:start")
-    activeStarted.resolve()
+  const active = Array.from({ length: 4 }, (_, index) => scheduler.schedule("message", async () => {
+    events.push(index)
     await releaseActive.promise
     return "old"
-  })
+  }))
   const stale = scheduler.schedule("message", async () => {
     events.push("old:queued")
     return "stale"
   })
-  await activeStarted.promise
+  await Promise.resolve()
+  assert.deepEqual(events, [0, 1, 2, 3])
 
+  const activeRejections = active.map((request) => assert.rejects(request, isSpeechTaskCancelled))
+  const staleRejection = assert.rejects(stale, isSpeechTaskCancelled)
   scheduler.cancelAll()
   const fresh = scheduler.schedule("message", async () => {
     events.push("new")
     return "fresh"
   })
-  const activeRejected = assert.rejects(active, isSpeechTaskCancelled)
-  const staleRejected = assert.rejects(stale, isSpeechTaskCancelled)
+  await staleRejection
   releaseActive.resolve()
 
   assert.equal(await fresh, "fresh")
-  await activeRejected
-  await staleRejected
-  assert.deepEqual(events, ["old:start", "new"])
+  await Promise.all(activeRejections)
+  assert.deepEqual(events, [0, 1, 2, 3, "new"])
+  assert.equal(scheduler.laneCount, 0)
 })
 
 test("cancelling one synthesis lane does not cancel another message", async () => {

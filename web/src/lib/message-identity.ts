@@ -7,6 +7,8 @@ interface OptimisticUserCandidate {
   createdAt?: number
 }
 
+export function isSteerMessage(id: string): boolean { return id.startsWith("signal:") }
+
 export function findOptimisticUserHandoff<T extends OptimisticUserCandidate>(
   messageOrder: string[],
   messages: Record<string, T>,
@@ -20,6 +22,7 @@ export function findOptimisticUserHandoff<T extends OptimisticUserCandidate>(
       Boolean(
         candidate?.role === "user" &&
           candidate.localOnly &&
+          !isSteerMessage(candidate.id) &&
           candidate.deliveryState !== "failed",
       ),
     )

@@ -8,7 +8,7 @@ const maxInFlight = 16
 const maxOrdinaryInFlight = maxInFlight - 2
 const maxOutstanding = 256
 export class AgentRpcError extends Error {
-  constructor(message: string, readonly data?: unknown) { super(message); this.name = 'AgentRpcError' }
+  constructor(message: string, readonly data?: unknown, readonly code?: number) { super(message); this.name = 'AgentRpcError' }
 }
 export interface RpcCloseInfo { code: number; reason: string; wasClean: boolean }
 export interface RpcChannelOptions { sessionId?: string; eventMode?: RpcMethodMap['initialize']['params']['eventMode']; afterSeq?: string; workspaceId?: string }
@@ -160,7 +160,8 @@ export class EdenAgentRpcClient {
     if (hasError) {
       const error = message.error
       pending.reject(new AgentRpcError(error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : 'Invalid RPC error response',
-        error && typeof error === 'object' && 'data' in error ? error.data : undefined))
+        error && typeof error === 'object' && 'data' in error ? error.data : undefined,
+        error && typeof error === 'object' && 'code' in error && typeof error.code === 'number' ? error.code : undefined))
     } else pending.resolve(message.result)
   }
   private disconnected(socket: WebSocket, info: RpcCloseInfo): void {

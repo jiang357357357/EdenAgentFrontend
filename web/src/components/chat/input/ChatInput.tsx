@@ -493,7 +493,7 @@ export function ChatInput({
           onFilePick={handleFilePick}
           onHistory={onHistory}
           onPreviousOutput={previousOutput}
-          onSend={handleSend}
+          onSend={() => handleSend()}
           onToggleModelMenu={toggleModelMenu}
           onToggleOverlayMode={toggleOverlayMode}
           onTogglePermissionMenu={togglePermissionMenu}

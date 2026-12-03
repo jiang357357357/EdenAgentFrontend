@@ -1,4 +1,3 @@
-import { pageEnterMotion } from "../../lib/page-motion"
 import { useDocumentRegistration } from '../../components/workbench/document-lifecycle'
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ObjectUrlScope } from "../../lib/object-url-scope"
@@ -21,8 +20,6 @@ import {
   UserRound,
   Volume2,
 } from "lucide-react"
-import { motion } from "motion/react"
-import { ActivityRail } from "../../components/layout"
 import {
   getLocalRuntimeConfig,
   getDesktopPetSettings,
@@ -57,7 +54,7 @@ import {
 import { DEFAULT_LOCAL_CHARACTER, localCharacterAssistant, normalizeLocalCharacter } from "../../lib/local-character"
 import { CharacterVisualRenderer } from "../../components/character"
 import { cn } from "../../lib/utils"
-import type { CharacterConfigurationView, CharacterConfigurationNavigation } from '../../lib/character-navigation'
+import type { CharacterConfigurationView, ConfigurationNavigation } from '../../lib/character-navigation'
 
 type ConfigurationSection = "model" | "character" | "voice" | "workspace" | "search" | "security" | "logs"
 type CharacterSaveState = "idle" | "pending" | "saving" | "saved" | "invalid" | "error"
@@ -65,15 +62,8 @@ type CharacterSaveState = "idle" | "pending" | "saving" | "saved" | "invalid" | 
 interface ConfigurationPageProps {
   onBack: () => void
   onChangeOrigin: () => void
-  onOpenRoles: () => void
-  onOpenSelfAwake: () => void
-  onOpenAllSessions: () => void
-  onOpenMemo: () => void
-  onOpenSkills: () => void
-  onOpenConnectors: () => void
-  onOpenSettings: () => void
   onCharacterSaved: (character: LocalCharacterConfig) => Promise<void> | void
-  characterNavigation?: CharacterConfigurationNavigation
+  navigation?: ConfigurationNavigation
 }
 
 const providerOptions = [
@@ -236,23 +226,18 @@ function NumberField({ label, value, min, max, step = 1, onChange }: { label: st
 export function ConfigurationPage({
   onBack,
   onChangeOrigin,
-  onOpenRoles,
-  onOpenSelfAwake,
-  onOpenAllSessions,
-  onOpenMemo,
-  onOpenSkills,
-  onOpenConnectors,
-  onOpenSettings,
   onCharacterSaved,
-  characterNavigation,
+  navigation,
 }: ConfigurationPageProps) {
   const [section, setSection] = useState<ConfigurationSection>("model")
   const [characterMenuOpen, setCharacterMenuOpen] = useState(false)
   const [characterView, setCharacterView] = useState<CharacterConfigurationView>("basic")
   useEffect(() => {
-    if (!characterNavigation) return
-    setSection('character'); setCharacterView(characterNavigation.view); setCharacterMenuOpen(false)
-  }, [characterNavigation])
+    if (!navigation) return
+    setSection(navigation.view === 'model' ? 'model' : 'character')
+    if (navigation.view !== 'model') setCharacterView(navigation.view)
+    setCharacterMenuOpen(false)
+  }, [navigation])
   const [config, setConfig] = useState<LocalRuntimeConfig | null>(null)
   const [form, setForm] = useState<LocalRuntimeConfigInput>(emptyForm)
   const [character, setCharacter] = useState<LocalCharacterConfig>({ ...DEFAULT_LOCAL_CHARACTER })
@@ -774,21 +759,7 @@ export function ConfigurationPage({
   const selectedCharacterView = characterViews.find((view) => view.id === characterView) ?? characterViews[0]
 
   return (
-    <motion.div {...pageEnterMotion} className="theme-page flex h-screen min-h-0 bg-bg text-text">
-      <ActivityRail
-        active="configuration"
-        onOpenFiles={onBack}
-        onOpenSessions={onBack}
-        onOpenRoles={onOpenRoles}
-        onOpenSelfAwake={onOpenSelfAwake}
-        onOpenAllSessions={onOpenAllSessions}
-        onOpenMemo={onOpenMemo}
-        onOpenSkills={onOpenSkills}
-        onOpenConnectors={onOpenConnectors}
-        onOpenConfiguration={() => setSection("model")}
-        onOpenSettings={onOpenSettings}
-      />
-
+    <div className="theme-page flex h-screen min-h-0 bg-bg text-text">
       <aside className="flex w-[19vw] min-w-52 max-w-72 shrink-0 flex-col border-r border-border bg-card/35 px-4 py-5">
         <button type="button" onClick={onBack} className="mb-5 flex items-center gap-2 self-start rounded-lg px-2 py-1.5 text-sm text-text-muted hover:bg-card hover:text-text">
           <ArrowLeft className="h-4 w-4" /> 返回会话
@@ -1382,6 +1353,6 @@ export function ConfigurationPage({
         </div>
 
       </main>
-    </motion.div>
+    </div>
   )
 }

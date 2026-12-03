@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, Check } from "lucide-react"
 import { motion } from "motion/react"
 import { cn } from "../../lib/utils"
 import type { RuntimeOrigin } from "../../lib/runtime-origin"
+import { MainWindowControls, usesCustomMainTitlebar } from "../../components/layout/MainWindowControls"
 
 interface OriginSelectionPageProps {
   onSelect: (origin: RuntimeOrigin) => void
@@ -39,6 +40,7 @@ export function OriginSelectionPage({ onSelect }: OriginSelectionPageProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest(".main-window-controls")) return
       if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
         event.preventDefault()
         setSelected("mon")
@@ -75,7 +77,7 @@ export function OriginSelectionPage({ onSelect }: OriginSelectionPageProps) {
       <div aria-hidden="true" className="pointer-events-none absolute -right-[12vw] -top-[30vh] h-[64vh] w-[46vw] rounded-full bg-success/25 blur-[110px]" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-[28vh] -left-[10vw] h-[58vh] w-[44vw] rounded-full bg-accent/20 blur-[120px]" />
 
-      <header className="relative z-10 flex items-start justify-between gap-6">
+      <header className={`relative z-10 flex items-start justify-between gap-6 ${usesCustomMainTitlebar() ? 'desktop-drag-region' : ''}`}>
         <div>
           <p className="mb-[clamp(0.5rem,1.4vh,1rem)] text-[clamp(0.68rem,1.15vw,0.9rem)] font-medium uppercase tracking-[0.28em] text-text-muted">
             Eden Agent · Origin
@@ -87,12 +89,15 @@ export function OriginSelectionPage({ onSelect }: OriginSelectionPageProps) {
             你来自哪里？
           </h1>
         </div>
-        <div className="mt-1 hidden items-center gap-2 text-[clamp(0.7rem,1vw,0.85rem)] text-text-muted sm:flex">
-          <span className="rounded-md border border-border px-2 py-1">↑</span>
-          <span className="rounded-md border border-border px-2 py-1">↓</span>
-          <span>选择</span>
-          <span className="ml-2 rounded-md border border-border px-2 py-1">Enter</span>
-          <span>确认</span>
+        <div className="desktop-no-drag flex items-center gap-2">
+          <div className="mt-1 hidden items-center gap-2 text-[clamp(0.7rem,1vw,0.85rem)] text-text-muted sm:flex">
+            <span className="rounded-md border border-border px-2 py-1">↑</span>
+            <span className="rounded-md border border-border px-2 py-1">↓</span>
+            <span>选择</span>
+            <span className="ml-2 rounded-md border border-border px-2 py-1">Enter</span>
+            <span>确认</span>
+          </div>
+          <MainWindowControls />
         </div>
       </header>
 

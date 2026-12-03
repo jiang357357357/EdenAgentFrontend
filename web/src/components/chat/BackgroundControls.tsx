@@ -33,26 +33,24 @@ export function BackgroundControls({ value, ready, uploading, saving, settingErr
   }, [open])
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
         disabled={!ready || !appearanceReady}
         aria-expanded={open}
-        aria-label="调整界面外观"
-        title="调整界面外观"
-        className={cn(
-          "flex h-8 w-8 items-center justify-center rounded-md transition-colors",
-          open ? "bg-card text-accent shadow-sm" : "text-text-muted hover:bg-bg hover:text-text",
-          (!ready || !appearanceReady) && "cursor-wait opacity-40",
-        )}
+        aria-haspopup="dialog"
+        aria-label="主题"
+        title="主题"
+        className={cn("workbench-command workbench-theme-button", (!ready || !appearanceReady) && "cursor-wait opacity-40")}
       >
         <Palette className="h-4 w-4" />
+        <span>主题</span>
       </button>
       {open ? (
-        <ChatToolbarPopover anchor={root} label="界面外观" onClose={()=>setOpen(false)} className="appearance-controls z-50 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card/95 p-4 text-text shadow-xl backdrop-blur-xl">
+        <ChatToolbarPopover anchor={root} align="start" label="主题" onClose={()=>setOpen(false)} className="appearance-controls z-50 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card/95 p-4 text-text shadow-xl backdrop-blur-xl">
           <div className="mb-4 flex items-center justify-between">
-            <span className="text-sm font-medium">界面外观</span>
+            <span className="text-sm font-medium">主题</span>
             <span role="status" title={settingError} className={cn("ml-auto mr-2 text-xs", settingError ? "text-danger" : "text-text-muted")}>{settingError ? "设置失败" : saving ? "正在保存…" : "自动保存"}</span>
             <button
               type="button"

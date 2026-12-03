@@ -25,7 +25,7 @@ export function WorkbenchPluginMenu({ mode, onModeChange, onOpen, onManage }: {
     document.addEventListener('pointerdown', outside); window.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', escape) }
   }, [mode, onModeChange])
-  return <div className={mode === 'sidebar' ? undefined : 'relative'} ref={root}>
+  return <div className={mode === 'sidebar' ? undefined : 'workbench-extension-trigger'} ref={root}>
     <button type="button" className="workbench-command" aria-label="打开应用扩展" aria-controls="workbench-extension-menu" aria-expanded={mode === 'all'} onClick={() => onModeChange(mode === 'all' ? null : 'all')}><Puzzle size={16} /><span>扩展</span>{errors.length ? '!' : ''}</button>
     {mode && <nav id="workbench-extension-menu" className="workbench-extension-menu surface-scrollbars" data-mode={mode} aria-label={mode === 'sidebar' ? '工具侧栏扩展' : '应用扩展'}>
       {entries.map(view => <button key={view.key} type="button" onClick={() => { onOpen(view); onModeChange(null) }}><strong>{view.view.title}</strong><small>{view.module.pluginName} · {pluginSlotTitles[view.view.slot]}</small></button>)}

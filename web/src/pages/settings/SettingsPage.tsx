@@ -1,4 +1,3 @@
-import { pageEnterMotion } from "../../lib/page-motion"
 import { RuntimeDiagnostics } from '../../components/chat/RuntimeDiagnostics'
 import { PromptModeSettings } from './PromptModeSettings'
 import { MemoryModelSettings } from './MemoryModelSettings'
@@ -28,7 +27,6 @@ import {
   Wifi,
   X,
 } from "lucide-react"
-import { motion } from "motion/react"
 import { DesktopPetStage } from "../../components/desktop-pet"
 import {
   resolveCoreAssetUrl,
@@ -638,12 +636,10 @@ export function SettingsPage({
   }
 
   return (
-    <motion.div
-      key="settings-control-center"
-      {...pageEnterMotion}
+    <div
       className="theme-page fixed inset-0 z-10 flex h-screen w-screen flex-col overflow-hidden bg-bg font-sans text-text [container-type:size]"
     >
-      <header className="desktop-drag-region flex h-[10%] shrink-0 items-center justify-between border-b border-border bg-card pl-6 xl:pl-9">
+      <header className={`flex h-[10%] shrink-0 items-center justify-between border-b border-border bg-card pl-6 xl:pl-9${onBack ? '' : ' desktop-drag-region'}`}>
         <div className="flex min-w-0 items-center gap-6">
           {onBack ? (
             <button
@@ -668,7 +664,7 @@ export function SettingsPage({
             <span>{saveLabel}</span>
           </div>
           {!onBack ? <div className="h-8 w-[0.0625rem] bg-border" /> : null}
-          {!onBack ? <WindowControls /> : null}
+          {!onBack && <WindowControls />}
         </div>
       </header>
 
@@ -982,6 +978,6 @@ export function SettingsPage({
             </div>
           </div>
 
-    </motion.div>
+    </div>
   )
 }

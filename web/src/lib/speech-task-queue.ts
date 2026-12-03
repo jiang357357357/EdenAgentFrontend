@@ -17,52 +17,83 @@ type SynthesisTask<T> = (signal: AbortSignal) => Promise<T>
 
 interface SynthesisLane {
   controller: AbortController
-  tail: Promise<void>
+  pending: number
 }
 
+interface SynthesisSubmission {
+  lane: SynthesisLane
+  run(): Promise<void>
+  reject(error: unknown): void
+}
+
+const MAX_IN_FLIGHT_SYNTHESIS_REQUESTS = 4
+
 /**
- * Serializes synthesis inside a logical lane while allowing unrelated
- * messages to synthesize independently. Cancellation replaces the whole set
- * of lanes, so stale queued work can never join a new speech turn.
+ * Submit a bounded number of requests ahead of playback. Lanes only scope
+ * cancellation. The server schedules synthesis, and the player orders clips.
  */
 export class SpeechSynthesisScheduler {
   private readonly lanes = new Map<string, SynthesisLane>()
+  private waiting: SynthesisSubmission[] = []
+  private inFlight = 0
 
-  schedule<T>(laneKey: string, task: SynthesisTask<T>): Promise<T> {
-    let lane = this.lanes.get(laneKey)
-    if (!lane) {
-      lane = { controller: new AbortController(), tail: Promise.resolve() }
-      this.lanes.set(laneKey, lane)
-    }
-    const activeLane = lane
-    const signal = activeLane.controller.signal
-    const result = activeLane.tail
-      .catch(() => undefined)
-      .then(async () => {
-        throwIfSpeechTaskCancelled(signal)
-        const value = await task(signal)
-        throwIfSpeechTaskCancelled(signal)
-        return value
+  async schedule<T>(laneKey: string, task: SynthesisTask<T>): Promise<T> {
+    const lane = this.lanes.get(laneKey) ?? { controller: new AbortController(), pending: 0 }
+    this.lanes.set(laneKey, lane)
+    const signal = lane.controller.signal
+    lane.pending += 1
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        this.waiting.push({
+          lane,
+          run: async () => {
+            throwIfSpeechTaskCancelled(signal)
+            const value = await task(signal)
+            throwIfSpeechTaskCancelled(signal)
+            resolve(value)
+          },
+          reject,
+        })
+        this.submitWaitingRequests()
       })
-    const tail = result.then(() => undefined, () => undefined)
-    activeLane.tail = tail
-    void tail.finally(() => {
-      if (this.lanes.get(laneKey) === activeLane && activeLane.tail === tail) this.lanes.delete(laneKey)
-    })
-    return result
+    } finally {
+      lane.pending -= 1
+      if (lane.pending === 0 && this.lanes.get(laneKey) === lane) this.lanes.delete(laneKey)
+    }
+  }
+
+  private submitWaitingRequests() {
+    while (this.waiting.length > 0 && this.inFlight < MAX_IN_FLIGHT_SYNTHESIS_REQUESTS) {
+      const submission = this.waiting.shift()!
+      this.inFlight += 1
+      void Promise.resolve()
+        .then(submission.run)
+        .catch(submission.reject)
+        .finally(() => {
+          this.inFlight -= 1
+          this.submitWaitingRequests()
+        })
+    }
   }
 
   cancelLane(laneKey: string) {
     const lane = this.lanes.get(laneKey)
     if (!lane) return false
-    lane.controller.abort()
     this.lanes.delete(laneKey)
+    this.waiting = this.waiting.filter((submission) => {
+      if (submission.lane !== lane) return true
+      submission.reject(new SpeechTaskCancelledError())
+      return false
+    })
+    lane.controller.abort()
     return true
   }
 
   cancelAll() {
-    for (const lane of this.lanes.values()) lane.controller.abort()
+    const lanes = [...this.lanes.values()]
     this.lanes.clear()
+    for (const submission of this.waiting.splice(0)) submission.reject(new SpeechTaskCancelledError())
+    for (const lane of lanes) lane.controller.abort()
   }
 
   get laneCount() {
@@ -87,6 +118,7 @@ interface PlaybackGroup {
   order: readonly number[]
   insertionOrder: number
   sealed: boolean
+  onSettled?: () => void
 }
 
 interface PlaybackCycle {
@@ -95,6 +127,7 @@ interface PlaybackCycle {
   groups: Map<string, PlaybackGroup>
   seen: Set<string>
   running: boolean
+  activeGroup?: PlaybackGroup
   idlePromise: Promise<void>
   resolveIdle?: () => void
 }
@@ -137,8 +170,9 @@ export class SpeechPlaybackQueue {
    * Reserve an immutable position for a logical streaming speech group before
    * its first synthesized chunk is ready. Later groups cannot pass an earlier
    * open reservation merely because their network request finishes first.
+   * Notify the caller when the group drains, or when a cancelled group finishes its active task.
    */
-  reserveGroup(id: string, order: readonly number[]) {
+  reserveGroup(id: string, order: readonly number[], onSettled?: () => void) {
     const cycle = this.cycle
     if (!id || cycle.groups.has(id)) return false
     this.ensurePending(cycle)
@@ -147,6 +181,7 @@ export class SpeechPlaybackQueue {
       order: [...order],
       insertionOrder: this.insertionSequence++,
       sealed: false,
+      onSettled,
     })
     return true
   }
@@ -164,7 +199,8 @@ export class SpeechPlaybackQueue {
   /** Drop a stale revision while allowing an already playing chunk to finish. */
   cancelGroup(id: string) {
     const cycle = this.cycle
-    const existed = cycle.groups.delete(id)
+    const group = cycle.groups.get(id)
+    cycle.groups.delete(id)
     const removed = cycle.pending.filter((task) => task.group === id)
     if (removed.length) {
       cycle.pending = cycle.pending.filter((task) => task.group !== id)
@@ -181,7 +217,8 @@ export class SpeechPlaybackQueue {
       }
       else queueMicrotask(() => void this.drain(cycle))
     }
-    return existed || removed.length > 0
+    if (group && cycle.activeGroup !== group) group.onSettled?.()
+    return Boolean(group) || removed.length > 0
   }
 
   enqueue(task: SpeechPlaybackTask) {
@@ -278,6 +315,7 @@ export class SpeechPlaybackQueue {
       if (groupTaskIndex >= 0) return cycle.pending.splice(groupTaskIndex, 1)[0]
       if (!group.sealed) return undefined
       cycle.groups.delete(group.id)
+      group.onSettled?.()
     }
   }
 
@@ -288,12 +326,17 @@ export class SpeechPlaybackQueue {
       while (this.cycle === cycle && !cycle.controller.signal.aborted) {
         const task = this.takeNext(cycle)
         if (!task) break
+        const group = task.group ? cycle.groups.get(task.group) : undefined
+        cycle.activeGroup = group
         try {
           await task.run(cycle.controller.signal)
         } catch (error) {
           if (!cycle.controller.signal.aborted && !isSpeechTaskCancelled(error)) {
             this.onError?.(error, task.id)
           }
+        } finally {
+          cycle.activeGroup = undefined
+          if (group && !cycle.controller.signal.aborted && cycle.groups.get(group.id) !== group) group.onSettled?.()
         }
       }
     } finally {

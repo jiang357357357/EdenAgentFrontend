@@ -157,6 +157,7 @@ export function useTTSSpeech({
   const [autoPlaybackPending, setAutoPlaybackPending] = useState(isThinking)
   const [paused, setPaused] = useState(false)
   const progressRef = useRef<SpeechProgress | null>(null)
+  const streamPlaybackRef = useRef<{ state: StreamingSpeechState; paused: boolean } | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const voiceUrlsRef = useRef(new ObjectUrlScope())
   const audioSegmentIdRef = useRef<string | null>(null)
@@ -212,6 +213,15 @@ export function useTTSSpeech({
 
   const isCurrentMessageGeneration = (messageId: string, generation: number) =>
     currentMessageGeneration(messageId) === generation
+
+  const reserveStreamPlayback = (state: StreamingSpeechState) =>
+    playbackQueueRef.current.reserveGroup(state.streamKey, [state.playbackOrder], () => {
+      if (streamPlaybackRef.current?.state !== state) return
+      streamPlaybackRef.current = null
+      progressRef.current = null
+      setActiveSegmentId(null)
+      setPaused(false)
+    })
 
   const invalidateMessageSpeech = (
     messageId: string,
@@ -318,6 +328,7 @@ export function useTTSSpeech({
     void releaseDesktopSpeechPlayback(leaseId, "interrupted")
     setActiveSegmentId(null)
     setPaused(false)
+    streamPlaybackRef.current = null
     progressRef.current = null
     timelineRef.current = null
     scrubStateRef.current = null
@@ -466,11 +477,12 @@ export function useTTSSpeech({
     }, AUDIO_METADATA_TIMEOUT_MS)
     signal?.addEventListener("abort", handleAbort, { once: true })
     audio.addEventListener("loadedmetadata", () => {
+      if (audioRef.current !== audio) return
       if (metadataTimeoutId !== undefined) window.clearTimeout(metadataTimeoutId)
       metadataTimeoutId = undefined
       audio.currentTime = Math.min(initialTime, Number.isFinite(audio.duration) ? audio.duration : initialTime)
       updateProgress()
-      if (autoPlay) void audio.play().catch((error) => finish("ended", error))
+      if (autoPlay && !streamPlaybackRef.current?.paused) void audio.play().catch((error) => finish("ended", error))
     }, { once: true })
     audio.addEventListener("durationchange", updateProgress)
     audio.addEventListener("timeupdate", () => {
@@ -480,7 +492,7 @@ export function useTTSSpeech({
     audio.addEventListener("play", armStallTimeout)
     audio.addEventListener("playing", armStallTimeout)
     audio.addEventListener("pause", clearStallTimeout)
-    audio.addEventListener("ended", () => finish(), { once: true })
+    audio.addEventListener("ended", () => { updateProgress(); finish() }, { once: true })
     audio.addEventListener("error", () => finish("ended", new Error(`语音段 ${segmentId} 播放失败`)), { once: true })
   })
 
@@ -492,12 +504,14 @@ export function useTTSSpeech({
     intent: DesktopSpeechIntent,
     speechKey = segmentId,
     startIndex = 0,
-    preservePresentation = false,
     signal?: AbortSignal,
+    stream?: StreamingSpeechState,
   ) => {
-    if (generation !== generationRef.current || playbackGeneration !== playbackGenerationRef.current || signal?.aborted) return
+    const canStart = () => generation === generationRef.current && playbackGeneration === playbackGenerationRef.current &&
+      !signal?.aborted && (!stream || isCurrentMessageGeneration(stream.messageId, stream.messageGeneration))
+    if (!canStart()) return
     const durations = await Promise.all(sources.map((source) => sourceDuration(source, signal)))
-    if (generation !== generationRef.current || playbackGeneration !== playbackGenerationRef.current || signal?.aborted) return
+    if (!canStart()) return
     diagnose("playback-claim-start", { segmentId, speechKey, intent, sourceCount: sources.length })
     let claim = await claimDesktopSpeechPlayback(surface, speechKey, intent)
     let claimAttempts = 1
@@ -507,9 +521,7 @@ export function useTTSSpeech({
       !claim.granted &&
       (claim.reason === "automatic-playback-active" || claim.reason === "manual-playback-active") &&
       Date.now() - claimStartedAt < 60_000 &&
-      generation === generationRef.current &&
-      playbackGeneration === playbackGenerationRef.current &&
-      !signal?.aborted
+      canStart()
     ) {
       const retrySignal = signal ?? new AbortController().signal
       await waitForSpeechRetry(Math.min(1_000, 150 * claimAttempts), retrySignal)
@@ -525,7 +537,7 @@ export function useTTSSpeech({
       attempts: claimAttempts,
     })
     if (!claim.granted || !claim.leaseId) return
-    if (generation !== generationRef.current || playbackGeneration !== playbackGenerationRef.current || signal?.aborted) {
+    if (!canStart()) {
       void releaseDesktopSpeechPlayback(claim.leaseId, "interrupted")
       return
     }
@@ -533,13 +545,13 @@ export function useTTSSpeech({
     const normalizedStartIndex = Math.max(0, Math.min(startIndex, sources.length - 1))
     const timeline: SpeechTimeline = { segmentId, sources, durations, currentIndex: normalizedStartIndex }
     timelineRef.current = timeline
+    if (stream && streamPlaybackRef.current?.state !== stream) streamPlaybackRef.current = { state: stream, paused: false }
     setActiveSegmentId(segmentId)
-    setPaused(false)
     let completed = false
     try {
       let sourceIndex = normalizedStartIndex
       let initialTime = 0
-      let shouldPlay = true
+      let shouldPlay = !streamPlaybackRef.current?.paused
       while (sourceIndex < sources.length) {
         if (generation !== generationRef.current || playbackGeneration !== playbackGenerationRef.current || signal?.aborted) return
         const result = await playSource(
@@ -584,8 +596,8 @@ export function useTTSSpeech({
     } finally {
       if (speechLeaseRef.current === claim.leaseId) speechLeaseRef.current = null
       void releaseDesktopSpeechPlayback(claim.leaseId, completed ? "completed" : "interrupted")
-      setPaused(false)
-      if (!preservePresentation) {
+      if (!stream) {
+        setPaused(false)
         setActiveSegmentId((current) => current === segmentId ? null : current)
         if (progressRef.current?.segmentId === segmentId) progressRef.current = null
       }
@@ -746,8 +758,8 @@ export function useTTSSpeech({
           intent,
           `${state.streamKey}:tts:${chunkIndex}`,
           sourceIndex,
-          intent === "auto",
           signal,
+          state,
         )
       },
     })
@@ -758,7 +770,8 @@ export function useTTSSpeech({
       cancelledMessagesRef.current.add(messageId)
       invalidateMessageSpeech(messageId, "user-cancelled-synthesis")
       if (manualSpeechRef.current?.messageId === messageId) manualSpeechRef.current = null
-      if (audioSegmentIdRef.current === segmentId || segments.some(segment => segment.messageId === messageId && segment.id === audioSegmentIdRef.current)) {
+      if (audioSegmentIdRef.current === segmentId || streamPlaybackRef.current?.state.messageId === messageId ||
+        segments.some(segment => segment.messageId === messageId && segment.id === audioSegmentIdRef.current)) {
         stopPlayback({ cancelPlaybackQueue: false, disableAutomaticPlayback: false, resetOutputGate: false, reason: "user-cancelled-synthesis" })
       }
       setClips(current => ({ ...current, [segmentId]: { status: "cancelled" } }))
@@ -766,8 +779,11 @@ export function useTTSSpeech({
     }
     const clip = clips[segmentId]
     const sources = clip?.sources ?? (clip?.source ? [clip.source] : [])
+    const streamPlayback = streamPlaybackRef.current
     if (audioSegmentIdRef.current === segmentId && audioRef.current) {
-      if (audioRef.current.paused) {
+      const shouldPause = streamPlayback?.state.segmentId === segmentId ? !streamPlayback.paused : !audioRef.current.paused
+      if (streamPlayback?.state.segmentId === segmentId) streamPlayback.paused = shouldPause
+      if (!shouldPause) {
         setPaused(false)
         void audioRef.current.play().catch(() => finishAudioRef.current?.())
       } else {
@@ -776,7 +792,12 @@ export function useTTSSpeech({
       }
       return
     }
-    // Ignore duplicate clicks while the first/next manual chunk is still loading.
+    if (streamPlayback?.state.segmentId === segmentId) {
+      streamPlayback.paused = !streamPlayback.paused
+      setPaused(streamPlayback.paused)
+      return
+    }
+    // Ignore duplicate clicks while the first manual chunk is still loading.
     if (manualSpeechRef.current?.segmentId === segmentId) return
     if (!sources.length || clip?.status === "error" || clip?.status === "cancelled") {
       const segment = segments.find((item) => item.id === segmentId)
@@ -803,7 +824,7 @@ export function useTTSSpeech({
       }
       const manual = { messageId, segmentId }
       manualSpeechRef.current = manual
-      playbackQueueRef.current.reserveGroup(streamKey, [state.playbackOrder])
+      reserveStreamPlayback(state)
       for (const [index, text] of chunks.entries()) enqueueStreamingChunk(messageId, text, index, state, "manual")
       state.complete = true
       updateStreamingClip(state)
@@ -821,7 +842,7 @@ export function useTTSSpeech({
       id: `${segmentId}:cached:${playbackGeneration}`,
       order: [nextStreamOrderRef.current++, 0],
       scope: messageId,
-      run: (signal) => playSources(segmentId, sources, generation, playbackGeneration, "manual", segmentId, 0, false, signal),
+      run: (signal) => playSources(segmentId, sources, generation, playbackGeneration, "manual", segmentId, 0, signal),
     })
     outputGateRef.current?.holdUntil(playbackQueueRef.current.whenIdle())
   }
@@ -1023,7 +1044,7 @@ export function useTTSSpeech({
     if (isThinking && !runWasActive) {
       // A paused answer cannot drain its queue. Keep it available for manual
       // replay, but release the old playback cycle before the next answer.
-      if (paused && audioRef.current?.paused) {
+      if (paused && (audioRef.current?.paused || streamPlaybackRef.current?.paused)) {
         stopPlayback({ disableAutomaticPlayback: false, resetOutputGate: false, reason: "new-run-after-paused-playback" })
       }
       automaticPlaybackEnabledRef.current = true
@@ -1075,7 +1096,7 @@ export function useTTSSpeech({
             playbackOrder: nextStreamOrderRef.current++,
           }
           streamStatesRef.current.set(streamKey, state)
-          const reserved = playbackQueueRef.current.reserveGroup(streamKey, [state.playbackOrder])
+          const reserved = reserveStreamPlayback(state)
           diagnose("playback-group-reserved", {
             messageId: state.messageId,
             segmentId: state.segmentId,
@@ -1116,7 +1137,7 @@ export function useTTSSpeech({
             playbackOrder,
           }
           streamStatesRef.current.set(streamKey, state)
-          const reserved = playbackQueueRef.current.reserveGroup(streamKey, [state.playbackOrder])
+          const reserved = reserveStreamPlayback(state)
           diagnose("playback-group-replaced", {
             messageId: state.messageId,
             segmentId: state.segmentId,
@@ -1164,12 +1185,6 @@ export function useTTSSpeech({
       outputGateRef.current?.holdUntil(finalQueue)
       void finalQueue.finally(() => {
         if (generationRef.current !== finalGeneration) return
-        const segmentId = progressRef.current?.segmentId
-        if (segmentId && !audioRef.current && [...completedStates.values()].some(state => state.segmentId === segmentId)) {
-          progressRef.current = null
-          setActiveSegmentId((current) => current === segmentId ? null : current)
-          setPaused(false)
-        }
         // A new run may have started while this playback cycle was draining.
         for (const [key, state] of completedStates) {
           if (streamStatesRef.current.get(key) === state) streamStatesRef.current.delete(key)

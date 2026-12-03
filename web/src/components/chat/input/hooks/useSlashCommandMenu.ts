@@ -210,6 +210,7 @@ export function useSlashCommandMenu({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return
     if (menuOpen) {
       if (event.key === "ArrowUp" || (event.ctrlKey && event.key.toLowerCase() === "p")) {
         event.preventDefault()

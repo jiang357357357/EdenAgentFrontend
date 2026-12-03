@@ -5,6 +5,21 @@
 @import "./question-form.css";
 @plugin "@tailwindcss/typography";
 
+[data-page-loading] {
+  animation: page-loading-appear 120ms ease-out 300ms both;
+}
+
+[data-navigation-reveal] [data-page-loading] { visibility: hidden; }
+
+@keyframes page-loading-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-page-loading] { animation-duration: 0ms; }
+}
+
 @layer base {
   body {
     color-scheme: var(--interface-color-scheme, dark);
@@ -154,11 +169,19 @@
   background-color: var(--color-bg);
 }
 
-.interface-background::before {
+.interface-background .workbench-chat-layer {
+  background-image: var(--page-gradient);
+  background-size: calc(100% + var(--workbench-activity-width, 0px)) 100vh;
+  background-position: right bottom;
+}
+
+.interface-background .workbench-chat-layer::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -32px;
+  /* Keep the wallpaper aligned with the window when the chat layer covers another page. */
+  inset: calc(-32px - var(--workbench-titlebar-height)) -32px -32px calc(-32px - var(--workbench-activity-width, 0px));
+  clip-path: inset(calc(32px + var(--workbench-titlebar-height)) 32px 32px calc(32px + var(--workbench-activity-width, 0px)));
   pointer-events: none;
   background-image: var(--interface-background-image, url("./assets/interface-background.jpg"));
   background-position: center;
@@ -285,6 +308,6 @@
 .theme-page, .interface-background {
   background-image: var(--page-gradient);
 }
-:root[data-background-mode="theme"] .interface-background::before {
+:root[data-background-mode="theme"] .interface-background .workbench-chat-layer::before {
   display: none;
 }

@@ -271,7 +271,7 @@ export function DesktopPetChatBubble({
                 const content = segmentText(segment)
                 return (
                   <div
-                    key={`${segment.speaker}-${index}-${content.slice(0, 16)}`}
+                    key={speechSegmentID ? `speech:${speechSegmentID}` : `${segment.speaker}-${index}-${content.slice(0, 16)}`}
                     className={cn(
                       "flex items-start gap-[3cqh]",
                       assistant ? "justify-start" : "justify-center",

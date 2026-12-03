@@ -12,11 +12,11 @@ const tests = path.dirname(fileURLToPath(import.meta.url)), fixtures = path.join
 const hook = path.resolve(tests, '../src/hooks/useTTSSpeech.ts')
 const electron = path.join(path.dirname(createRequire(import.meta.url).resolve('electron')), 'dist/electron.exe')
 
-test('pausing a previous answer cannot block the next streamed answer or erase its chunk cursor', { timeout: 20000 }, async () => {
+test('desktop and mobile preserve speech controls across playback handoffs', { timeout: 20000 }, async () => {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'eden-speech-paused-')))
   try {
     await build({ entryPoints: [path.join(fixtures, 'speech-paused-preview.jsx')], outfile: path.join(directory, 'fixture.js'),
-      bundle: true, platform: 'browser', define: { 'process.env.NODE_ENV': '"production"' },
+      bundle: true, platform: 'browser', define: { 'process.env.NODE_ENV': '"production"', 'import.meta': '{}' },
       plugins: [{ name: 'isolated-speech-pause-host', setup(builder) {
         builder.onResolve({ filter: /^(\.\.\/lib\/)(rpc-transport|agent-client|desktop-window)$/ }, args => {
           if (path.resolve(args.importer) === hook) return { path: path.join(fixtures, 'speech-paused-host.js') }
@@ -42,6 +42,11 @@ test('pausing a previous answer cannot block the next streamed answer or erase i
     assert.deepEqual(result.bufferedInitially, { active: 'buffered-segment', paused: false })
     assert.equal(result.bufferedAcrossRun.length, 1)
     assert.equal(result.bufferedRunInterrupts, 1)
+    assert.deepEqual(result.manualBetweenClips, { sameBar: true, active: 'manual-segment', position: 1 })
+    assert.equal(result.manualWaitsPaused, true)
+    assert.equal(result.manualSecondSameBar, true)
+    assert.deepEqual(result.mobileBetweenClips, { sameBar: true, progress: { position: 1, duration: 2 } })
+    assert.equal(result.petSameControl, true)
   } finally {
     assert.equal(path.dirname(directory), await realpath(tmpdir()))
     assert.ok(path.basename(directory).startsWith('eden-speech-paused-'))

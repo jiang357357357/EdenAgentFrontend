@@ -4,6 +4,7 @@ declare global {
   interface Window {
     edenAgentDesktop?: {
       desktopControlWindow?: boolean
+      customMainTitlebar?: boolean
       rendererReady?(): void
       getAgentCapability?(origin?: "mon" | "local"): Promise<{ token: string; baseUrl?: string; origin?: "mon" | "local"; workspaceId?: string }>
       invoke<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T>

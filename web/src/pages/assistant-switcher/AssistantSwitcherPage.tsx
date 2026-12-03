@@ -1,4 +1,3 @@
-import { pageEnterMotion } from "../../lib/page-motion"
 import {
   ArrowLeft,
   Bot,
@@ -558,9 +557,7 @@ export function AssistantSwitcherPage({
   }
 
   return (
-    <motion.div
-      key="assistant-switcher"
-      {...pageEnterMotion}
+    <div
       className="theme-page fixed inset-0 z-20 flex h-[100vh] w-[100vw] flex-col overflow-hidden bg-bg font-sans text-text"
     >
       <img
@@ -601,7 +598,7 @@ export function AssistantSwitcherPage({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-[1.45vw] pb-[2vh]">
           {loading ? (
-            <div className="flex h-[28vh] items-center justify-center gap-[0.8vw] text-[1.5vh] text-text-muted">
+            <div data-page-loading="" className="flex h-[28vh] items-center justify-center gap-[0.8vw] text-[1.5vh] text-text-muted">
               <LoaderCircle className="h-[2.2vh] w-[2.2vh] animate-spin text-accent" />
               正在读取助手名册…
             </div>
@@ -878,18 +875,18 @@ export function AssistantSwitcherPage({
                 </motion.div>
               ) : null}
               {!displayedVisualKey && selectedPreview?.hasVisual ? (
-                <LoaderCircle className="mb-[18vh] h-[3vh] w-[3vh] animate-spin text-accent" />
+                <span data-page-loading="" className="mb-[18vh]"><LoaderCircle className="h-[3vh] w-[3vh] animate-spin text-accent" /></span>
               ) : null}
             </figure>
           </div>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-[1.5vh] text-text-muted">
+          <div data-page-loading={loading ? "" : undefined} className="flex h-full flex-col items-center justify-center gap-[1.5vh] text-text-muted">
             {loading ? <LoaderCircle className="h-[3.4vh] w-[3.4vh] animate-spin text-accent" /> : <Bot className="h-[4.5vh] w-[4.5vh]" />}
             <p className="text-[1.7vh]">{loading ? "正在读取助手名册…" : error || "还没有可用的助手"}</p>
           </div>
         )}
       </main>
       </div>
-    </motion.div>
+    </div>
   )
 }

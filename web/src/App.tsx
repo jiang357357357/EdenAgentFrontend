@@ -18,6 +18,9 @@ import { AllSessionsPage } from "./pages/all-sessions"
 import { CharacterPage } from "./pages/character"
 import { AssistantSwitcherPage } from "./pages/assistant-switcher"
 import type { ChatParticipantSelection } from "./components/workbench/application-pages"
+import { useApplicationPageNavigation } from "./components/workbench/use-application-page-navigation"
+import { ApplicationPageLayout } from "./components/workbench/ApplicationPageLayout"
+import { MainWindowControls } from "./components/layout/MainWindowControls"
 import { LoginPage } from "./pages/login"
 import { StartupEntrance } from "./pages/startup/StartupEntrance"
 import { OriginSelectionPage } from "./pages/origin"
@@ -76,7 +79,7 @@ import {
   RUNTIME_ORIGIN_STORAGE_KEY,
 } from "./lib/runtime-origin"
 import { getStoredLocalCharacter, localCharacterAssistant, saveStoredLocalCharacter } from "./lib/local-character"
-import type { CharacterConfigurationNavigation, CharacterConfigurationView } from './lib/character-navigation'
+import type { CharacterConfigurationView, ConfigurationNavigation } from './lib/character-navigation'
 
 const screenTransition = {
   duration: 0.28,
@@ -195,8 +198,9 @@ export default function App() {
   const isAuxiliaryWindow = isSettingsWindow || isQuestionWindow || isPetWindow
   const [entranceFinished, setEntranceFinished] = useState(false)
   const runtimeReady = authStatus === "authenticated" && (isAuxiliaryWindow || runtimeOrigin !== null)
-  const [activePage, setActivePage] = useState<AppPage>(() => initialPageFromLocation())
-  const [characterConfigurationNavigation, setCharacterConfigurationNavigation] = useState<CharacterConfigurationNavigation>()
+  const { page: activePage, navigate: setActivePage, contentRef: pageContentRef, motion: pageMotion } = useApplicationPageNavigation<AppPage>(initialPage)
+  const [configurationNavigation, setConfigurationNavigation] = useState<ConfigurationNavigation>()
+  const [allSessionsRefresh, setAllSessionsRefresh] = useState(0)
   const [sharedWorkspaceScope, setSharedWorkspaceScope] = useState<SharedWorkspaceScope | null>(null)
   const [sharedWorkspaceRevision, setSharedWorkspaceRevision] = useState(0)
   const [sidebarActivity, setSidebarActivity] = useState<"sessions" | "files">("sessions")
@@ -347,7 +351,7 @@ export default function App() {
     setCurrentAssistant(null)
     setAvailableAssistants([])
     setCurrentAssistantError(undefined)
-    setActivePage("chat")
+    setActivePage("chat", false)
     setHistoryOpen(false)
     setHistoryView("messages")
     document.documentElement.classList.remove("character-transparent")
@@ -928,11 +932,12 @@ export default function App() {
   }
 
   const handleOpenConfiguration = () => {
-    setCharacterConfigurationNavigation(undefined)
+    setConfigurationNavigation(previous => ({ view: 'model', revision: (previous?.revision ?? 0) + 1 }))
     setActivePage("configuration")
   }
+  const openLocalConfiguration = runtimeOrigin === "local" ? handleOpenConfiguration : undefined
   const handleOpenCharacterConfiguration = (view: CharacterConfigurationView) => {
-    setCharacterConfigurationNavigation(previous => ({ view, revision: (previous?.revision ?? 0) + 1 }))
+    setConfigurationNavigation(previous => ({ view, revision: (previous?.revision ?? 0) + 1 }))
     setActivePage('configuration')
   }
 
@@ -1064,6 +1069,7 @@ export default function App() {
   if (authStatus === "checking") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg text-text">
+        <MainWindowControls floating />
         <div className="flex flex-col items-center gap-3">
           <div className="h-10 w-10 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
           <p className="text-sm text-text-muted">正在准备登录...</p>
@@ -1093,16 +1099,7 @@ export default function App() {
             origin={runtimeOrigin ?? "mon"}
             onArchive={setRuntimeSessionArchived}
             onBack={() => setActivePage("chat")}
-            navigation={{
-              onOpenRoles: openDutyRoster,
-              onOpenSelfAwake: () => setActivePage("selfAwake"),
-              onOpenMemo: () => setActivePage("memo"),
-              onOpenSkills: () => setActivePage("skills"),
-              onOpenConnectors: () => setActivePage("connectors"),
-              onOpenConfiguration: handleOpenConfiguration,
-              onOpenSettings: () => setActivePage("settings"),
-              onLogout: handleLogout,
-            }}
+            refreshRequest={allSessionsRefresh}
           />
         ) : pageId === "selfAwake" ? (
           <SelfAwakePage
@@ -1128,16 +1125,9 @@ export default function App() {
           <ConnectorPage onBack={() => setActivePage("chat")} />
         ) : pageId === "configuration" ? (
           <ConfigurationPage
-            characterNavigation={characterConfigurationNavigation}
+            navigation={configurationNavigation}
             onBack={() => setActivePage("chat")}
             onChangeOrigin={handleChangeRuntimeOrigin}
-            onOpenRoles={openDutyRoster}
-            onOpenSelfAwake={() => setActivePage("selfAwake")}
-            onOpenAllSessions={() => setActivePage("allSessions")}
-            onOpenMemo={() => setActivePage("memo")}
-            onOpenSkills={() => setActivePage("skills")}
-            onOpenConnectors={() => setActivePage("connectors")}
-            onOpenSettings={() => setActivePage("settings")}
             onCharacterSaved={handleLocalCharacterSaved}
           />
         ) : pageId === "assistant-switcher" ? (
@@ -1187,7 +1177,7 @@ export default function App() {
         transition={{ duration: modeContentVisible ? 0.22 : 0.18, ease: [0.16, 1, 0.3, 1] }}
         className="fixed inset-0"
       >
-        {/* Route replacement is immediate; dialogs retain their own exit animations. */}
+        {!isAuxiliaryWindow && activePage === "pet" && <MainWindowControls floating />}
         {isQuestionWindow ? (
           <div className="fixed inset-0 bg-bg">
             {allPendingQuestions[0] ? (
@@ -1233,9 +1223,12 @@ export default function App() {
               onPreviewImage={(src, alt) => setPreviewImage({ src, alt: alt ?? "图片预览" })}
             />
           </PetSurfaceErrorBoundary>
-        ) : isSettingsWindow ? renderApplicationPage(activePage) : (
+        ) : isSettingsWindow ? (
+          <ApplicationPageLayout fillWindow page={{ id: activePage, contentRef: pageContentRef, motion: pageMotion,
+            render: renderApplicationPage, onChange: page => setActivePage(page as AppPage) }} />
+        ) : (
           <ChatPage
-            applicationPage={{ id: activePage, render: renderApplicationPage, onChange: page => setActivePage(page as AppPage) }}
+            applicationPage={{ id: activePage, contentRef: pageContentRef, motion: pageMotion, render: renderApplicationPage, onChange: page => setActivePage(page as AppPage) }}
             sessions={sessions}
             activeSessionId={activeSessionId}
             activeSession={activeSession}
@@ -1304,7 +1297,10 @@ export default function App() {
             onOpenSelfAwake={() => {
               setActivePage("selfAwake")
             }}
-            onOpenAllSessions={() => setActivePage("allSessions")}
+            onOpenAllSessions={() => {
+              if (activePage === "allSessions") setAllSessionsRefresh(value => value + 1)
+              setActivePage("allSessions")
+            }}
             onOpenMemo={() => {
               setActivePage("memo")
             }}
@@ -1314,7 +1310,7 @@ export default function App() {
             onOpenConnectors={() => {
               setActivePage("connectors")
             }}
-            onOpenConfiguration={handleOpenConfiguration}
+            onOpenConfiguration={openLocalConfiguration}
             sidebarActivity={sidebarActivity}
             onOpenCharacterConfiguration={handleOpenCharacterConfiguration}
             onSidebarActivityChange={setSidebarActivity}

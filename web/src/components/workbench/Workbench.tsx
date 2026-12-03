@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { MessageSquare, PanelBottom, PanelLeft, PanelRight, Phone, PhoneCall, Search } from 'lucide-react'
+import { PanelBottom, PanelLeft, PanelRight, Phone, PhoneCall, Search } from 'lucide-react'
 import { PluginUiView } from '../plugin-ui/PluginUiSlot'
 import { usePluginUi, PluginUiSession } from '../plugin-ui/PluginUiProvider'
 import { WorkbenchSurface } from './WorkbenchSurface'
@@ -7,6 +7,7 @@ import { WorkbenchSeparator } from './WorkbenchSeparator'
 import { WorkbenchDiagnostics } from './WorkbenchDiagnostics'
 import { WorkbenchPluginMenu, type PluginMenuMode } from './WorkbenchPluginMenu'
 import { WorkbenchCharacterMenu, type WorkbenchCharacterActions } from './WorkbenchCharacterMenu'
+import { WorkbenchQueueControl } from './WorkbenchQueueControl'
 import { WorkbenchGroup } from './WorkbenchGroup'
 import { WorkspaceFileView } from './WorkspaceFileView'
 import { EditorGrid } from './EditorGrid'
@@ -26,15 +27,20 @@ import { createPortal } from 'react-dom'
 import { FullPagePluginSurface, FloatingPluginSurface } from './PluginSurfaceHost'
 import { movableDocument } from './plugin-placement'
 import { WorkbenchPhoneSlot, type WorkbenchPhone } from './workbench-phone'
+import { MainWindowControls, usesCustomMainTitlebar } from '../layout/MainWindowControls'
+import { ApplicationPageLayout } from './ApplicationPageLayout'
+import { isApplicationPage, type ApplicationPageRoute, type ChatParticipantSelection } from './application-pages'
 
-export function Workbench({state,dispatch,sidebar,children,sessionId,running,onSelect,onNewChat,portrait,onManagePlugins,onOpenPlugin,
-  error,onRetry,hydrated=true,storageKey='standalone-workbench',renderChat,characterMenu,onOpenPage,active=true}: {
+export function Workbench({state,dispatch,sidebar,activityRail,children,sessionId,running,onSelect,onNewChat,portrait,onManagePlugins,onOpenPlugin,
+  error,onRetry,hydrated=true,storageKey='standalone-workbench',renderChat,characterMenu,appearanceControl,onOpenPage,applicationPage,chatSelection}: {
   state:WorkbenchState;dispatch(action:WorkbenchAction):void;sidebar:ReactNode;children?:ReactNode;sessionId:string;running:boolean
+  activityRail?:(showEditors:()=>void,sidebarCollapsed:boolean)=>ReactNode
   onSelect(id:string):void;onNewChat():void;portrait?:ReactNode;onManagePlugins?:()=>void;onOpenPlugin(view:PluginUiLoadedView,sessionId?:string):void
   error?:string;onRetry?:()=>void;hydrated?:boolean;storageKey?:string
   renderChat?:(tab:WorkbenchTab & {kind:'chat'},focused:boolean)=>ReactNode
   characterMenu?:WorkbenchCharacterActions
-  onOpenPage?:(page:string)=>void;active?:boolean
+  appearanceControl?:ReactNode
+  onOpenPage?:(page:string)=>void;applicationPage?:ApplicationPageRoute;chatSelection?:ChatParticipantSelection
 }) {
   const {views,catalogReady}=usePluginUi()
   const [width,setWidth]=useState(()=>typeof window==='undefined'?1280:window.innerWidth||1280)
@@ -70,20 +76,29 @@ export function Workbench({state,dispatch,sidebar,children,sessionId,running,onS
   const auxiliary=state.sideOpen&&hasAuxiliaryTabs
   const {sidebarWidth,sidebarMax,sideWidth,sideMax,sideOverlay,compact,panelSide}=workbenchGeometry(state,width,height,auxiliary)
   const fullPage=state.tabs.find(tab=>tab.group==='application'&&tab.id===state.active.application)
+  const applicationActive=isApplicationPage(applicationPage?.id)
+  const editorVisible=!applicationActive&&!fullPage
+  const chatPresent=!applicationActive||applicationPage?.motion?.from==='chat'||applicationPage?.motion?.to==='chat'
+  const editorPresent=chatPresent&&!fullPage
   const focused=fullPage??state.tabs.find(tab=>tab.id===state.active[state.focused])
   const editorTab=state.tabs.find(tab=>tab.id===state.active[previousEditorGroup])
-  const phoneTab=active&&!fullPage&&(focused?.kind==='chat'?focused:!groups.includes(state.focused)&&editorTab?.kind==='chat'?editorTab:null)
-  const phoneControl=phoneTab&&phone?.documentId===phoneTab.id?phone:undefined
-  const phoneTitle=phoneControl?.unavailable||(!phoneControl?'请先打开一个会话':phoneControl.state==='idle'?'拨打电话':'打开通话界面')
+  const activeChatTab=editorVisible&&(focused?.kind==='chat'?focused:!groups.includes(state.focused)&&editorTab?.kind==='chat'?editorTab:null)
+  const phoneControl=activeChatTab&&phone?.documentId===activeChatTab.id?phone:undefined
+  const queueSessionId=activeChatTab?activeChatTab.sessionId:!editorVisible?(focused?.sessionId??sessionId):undefined
+  const phoneTitle=!editorVisible?'请返回会话后使用电话':phoneControl?.unavailable||(!phoneControl?'请先打开一个会话':phoneControl.state==='idle'?'拨打电话':'打开通话界面')
   const layoutTabs=state.tabs.filter(tab=>tab.group!=='application'&&tab.group!=='floating')
   const compactTabs=layoutTabs.filter(tab=>groups.includes(tab.group))
   const extensionSessionId=focused?.sessionId??sessionId
-  const extensions=useExtensionWorkbench({sessionId:extensionSessionId,running,activeView:focused?.kind==='plugin'?focused.viewKey:undefined,onOpenView:onOpenPlugin,notice:setNotice,active})
+  const extensions=useExtensionWorkbench({sessionId:extensionSessionId,running,activeView:focused?.kind==='plugin'?focused.viewKey:undefined,onOpenView:onOpenPlugin,notice:setNotice,active:!applicationActive})
   const single=[state.active[state.focused],state.active[previousEditorGroup],state.active[primary]]
     .find(id=>compactTabs.some(tab=>tab.id===id))??compactTabs[0]?.id
   const bind=useCallback((id:string,element:HTMLDivElement|null)=>setTargets(current=>current[id]===element?current:{...current,[id]:element}),[])
   const bindToolbar=useCallback((id:string,element:HTMLDivElement|null)=>setToolbarTargets(current=>current[id]===element?current:{...current,[id]:element}),[])
   const focus=useCallback((group:string)=>dispatch({type:'focus',group}),[dispatch])
+  const showEditors=()=>{
+    if(fullPage)dispatch({type:'dismissApplication'})
+    if(applicationActive||applicationPage?.motion?.phase==='preparing')applicationPage?.onChange('chat')
+  }
   const toggleAuxiliary=()=>{
     if(!hasAuxiliaryTabs){
       setPluginMenu(current=>current==='sidebar'?null:'sidebar')
@@ -106,16 +121,15 @@ export function Workbench({state,dispatch,sidebar,children,sessionId,running,onS
   useEffect(()=>{const resize=()=>{setWidth(window.innerWidth);setHeight(window.innerHeight)};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize)},[])
   useEffect(()=>{setShowRun(!state.active.panel)},[state.active.panel])
   useEffect(()=>{
-    if(active)return
     setPalette(false);setClosing(undefined);setExtensionSettings(false);setExtensionDiagnostics(false);setContextMenu(undefined);setPluginMenu(null)
     document.querySelectorAll<HTMLElement>('.workbench-shell :popover-open').forEach(element=>element.hidePopover())
-  },[active])
+  },[applicationPage?.id,fullPage?.id])
   useEffect(()=>{
     const keyboard=(event:KeyboardEvent)=>{
-      if(!active||event.defaultPrevented||!(event.ctrlKey||event.metaKey)||event.altKey||document.querySelector('dialog[open]'))return
-      if(fullPage){if(event.key.toLowerCase()==='p'){event.preventDefault();setPalette(true)}return}
+      if(event.defaultPrevented||!(event.ctrlKey||event.metaKey)||event.altKey||document.querySelector('dialog[open]'))return
       const key=event.key.toLowerCase()
       if(key==='p'){event.preventDefault();setPalette(true);return}
+      if(!editorVisible)return
       const command=key==='s'?'document.save':key==='w'||event.key==='F4'?'document.close':key==='j'?'panel.toggle':key==='b'?(event.shiftKey?'auxiliary.toggle':'sidebar.toggle'):null
       if(command){event.preventDefault();void run(command)}
       if(event.key==='\\'){event.preventDefault();void run(event.shiftKey?'layout.down':'layout.right')}
@@ -126,7 +140,7 @@ export function Workbench({state,dispatch,sidebar,children,sessionId,running,onS
     const unload=(event:BeforeUnloadEvent)=>{if(!window.edenAgentDesktop&&store.anyDirty()){event.preventDefault();event.returnValue=''}}
     window.addEventListener('keydown',keyboard);window.addEventListener('beforeunload',unload)
     return()=>{window.removeEventListener('keydown',keyboard);window.removeEventListener('beforeunload',unload)}
-  },[state,store,commands,active,fullPage])
+  },[state,store,commands,editorVisible])
   const group=(id:string,title:string,tabs=state.tabs.filter(tab=>tab.group===id),active=state.active[id],editable=false)=><WorkbenchGroup key={id} id={id} title={title} tabs={tabs} active={active??null} onTarget={bind} onToolbarTarget={bindToolbar} onFocus={id==='compact'?()=>focus(tabs.find(tab=>tab.id===active)?.group??primary):focus} onSelect={onSelect} onClose={close} onMove={move}
     mainGroup={primary} onMenu={()=>setPalette(true)} dirty={id=>store.entry(id).dirty}
     onSplit={editable&&(!tabs.find(tab=>tab.id===active)||movableDocument(tabs.find(tab=>tab.id===active)!))?axis=>dispatch({type:'split',group:id,axis,id:state.active[id]??undefined}):undefined}
@@ -140,7 +154,7 @@ export function Workbench({state,dispatch,sidebar,children,sessionId,running,onS
   const portraitTab=state.tabs.find(tab=>tab.kind==='page'&&tab.page==='character')
   const portraitVisible=Boolean(portraitTab&&visible(portraitTab))
   const content=(tab:WorkbenchTab)=>{
-    if(tab.kind==='chat')return renderChat?.(tab,active&&!fullPage&&focused?.id===tab.id)
+    if(tab.kind==='chat')return renderChat?.(tab,editorVisible&&focused?.id===tab.id)
     if(tab.kind==='file') {
       const editor=views.find(view=>view.module.document.apiVersion===2&&'renderer' in view.view&&view.view.renderer==='editor'
         &&view.view.filePatterns.some(pattern=>pattern.startsWith('*.')?tab.path.toLowerCase().endsWith(pattern.slice(1).toLowerCase()):tab.path.split(/[\\/]/).at(-1)===pattern))
@@ -165,30 +179,52 @@ export function Workbench({state,dispatch,sidebar,children,sessionId,running,onS
     {group('panel','运行面板页面')}
     {showRun&&<WorkbenchDiagnostics sessionId={sessionId} running={running} onClose={()=>dispatch({type:'layout',patch:{bottomOpen:false}})}/>}
   </div>
-  const extensionActivity=<WorkbenchExtensionActions menus={extensions.menus} location="activity" onError={setNotice}/>
+  const extensionActivity=<WorkbenchExtensionActions menus={extensions.menus} location="activity"
+    activeView={!applicationActive&&fullPage?.kind==='plugin'?fullPage.viewKey:undefined} onError={setNotice}/>
   const overlays=<>{palette&&<CommandPalette commands={commands} onClose={()=>setPalette(false)} onError={setNotice}/>}
     {closing&&<CloseDocumentDialog id={closing} title={state.tabs.find(tab=>tab.id===closing)?.title??''} store={store} onClose={()=>setClosing(undefined)} onDiscard={()=>finishClose(true)} onSaved={()=>finishClose(false)}/>}
     {extensionSettings&&<ExtensionSettings sessionId={extensionSessionId} onClose={()=>setExtensionSettings(false)}/>}
     {extensionDiagnostics&&<ExtensionDiagnostics onClose={()=>setExtensionDiagnostics(false)}/>}</>
-  return <ExtensionWorkbenchContext.Provider value={extensions.actions}><ExtensionContributionContext.Provider value={{sessionAvailable:Boolean(extensionSessionId),sessionRunning:running,activeView:focused?.kind==='plugin'?focused.viewKey:undefined}}><ExtensionActivityContext.Provider value={extensionActivity}><><div hidden={Boolean(fullPage)} inert={Boolean(fullPage)} className="h-full w-full"><div className="workbench-shell" data-compact={compact} style={{'--workbench-sidebar-width':sidebarWidth+'px','--workbench-side-width':sideWidth+'px'} as CSSProperties}>
-    <header className="workbench-titlebar"><strong>Eden <span>工作台</span></strong><div className="flex items-center gap-1">
-      <button className="workbench-command" aria-label="打开工作台命令" onClick={()=>setPalette(true)}><Search size={15}/><span>命令</span></button>
-      <WorkbenchPluginMenu mode={pluginMenu} onModeChange={setPluginMenu} onOpen={onOpenPlugin} onManage={onManagePlugins}/><button className="workbench-command" aria-label="新建聊天页面" onClick={onNewChat}><MessageSquare size={16}/><span>新聊天</span></button>
-      {renderChat&&<button type="button" className="workbench-command workbench-phone" data-call-state={phoneControl?.state}
-        aria-label="电话" title={phoneTitle} aria-haspopup="dialog" disabled={!phoneControl||Boolean(phoneControl.unavailable)} onClick={phoneControl?.open}>
-        {phoneControl?.state==='connected'||phoneControl?.state==='dialing'?<PhoneCall size={16}/>:<Phone size={16}/>}<span>电话</span>
-      </button>}
-      <WorkbenchExtensionActions menus={extensions.menus} location="toolbar" onError={setNotice}/>
-      {characterMenu&&<WorkbenchCharacterMenu {...characterMenu} portraitVisible={portraitVisible} onToggleEditing={()=>{characterMenu.onToggleEditing();if(!characterMenu.editing&&portraitTab?.group==='panel')setShowRun(false)}} onTogglePortrait={()=>{if(portraitVisible&&portraitTab)close(portraitTab.id);else {characterMenu.onShowPortrait();if(portraitTab?.group==='panel')setShowRun(false)}}}/>}
-      <button className="workbench-icon" aria-label="切换主侧栏" aria-pressed={state.sidebarOpen} onClick={()=>void run('sidebar.toggle')}><PanelLeft size={16}/></button>
-      <button type="button" className="workbench-icon" aria-label="切换工具侧栏"
-        aria-controls={hasAuxiliaryTabs?'workbench-tool-sidebar':'workbench-extension-menu'}
-        aria-expanded={hasAuxiliaryTabs?auxiliary:pluginMenu==='sidebar'}
-        onClick={()=>void run('auxiliary.toggle')}><PanelRight size={16}/></button>
-      <button className="workbench-icon" aria-label="切换运行面板" onClick={()=>void run('panel.toggle')}><PanelBottom size={16}/></button>
-    </div></header>
+  const pluginSurfaces=state.tabs.filter(tab=>tab.group==='application'||tab.group==='floating').map(tab=>{
+    const element=<DocumentScope store={store} id={tab.id}><ExtensionContributionContext.Provider value={{sessionAvailable:Boolean(tab.sessionId),sessionRunning:tab.sessionId===sessionId&&running,activeView:tab.kind==='plugin'?tab.viewKey:undefined}}>{content(tab)}</ExtensionContributionContext.Provider></DocumentScope>
+    return tab.group==='application'?<FullPagePluginSurface key={tab.id} tab={tab} visible={chatPresent&&fullPage?.id===tab.id} dirty={store.entry(tab.id).dirty}
+      notice={notice||store.notice} onBack={()=>dispatch({type:'dismissApplication'})} onClose={()=>close(tab.id)} onSave={()=>void store.save(tab.id).catch(reason=>setNotice(String(reason)))}>{element}</FullPagePluginSurface>
+      :<FloatingPluginSurface key={tab.id} tab={tab} store={store} onClose={()=>close(tab.id)}>{element}</FloatingPluginSurface>
+  })
+  return <ExtensionWorkbenchContext.Provider value={extensions.actions}><ExtensionContributionContext.Provider value={{sessionAvailable:Boolean(extensionSessionId),sessionRunning:running,activeView:focused?.kind==='plugin'?focused.viewKey:undefined}}><ExtensionActivityContext.Provider value={extensionActivity}><><div className="workbench-shell" data-compact={compact} style={{'--workbench-sidebar-width':sidebarWidth+'px','--workbench-side-width':sideWidth+'px'} as CSSProperties}>
+    <header className={usesCustomMainTitlebar() ? 'workbench-titlebar desktop-drag-region' : 'workbench-titlebar'}>
+      <div className="workbench-titlebar-start flex shrink-0 items-center gap-3">
+        <strong>Eden <span>工作台</span></strong>
+        <div className="desktop-no-drag flex items-center gap-1">
+          <button className="workbench-command" aria-label="打开工作台命令" onClick={()=>setPalette(true)}><Search size={15}/><span>命令</span></button>
+          <WorkbenchPluginMenu mode={pluginMenu} onModeChange={setPluginMenu} onOpen={onOpenPlugin} onManage={onManagePlugins}/>
+          {appearanceControl}
+          {renderChat&&<WorkbenchQueueControl key={queueSessionId||'draft'} sessionId={queueSessionId||undefined}/>}
+          {renderChat&&<button type="button" className="workbench-command workbench-phone" data-call-state={phoneControl?.state}
+            aria-label="电话" title={phoneTitle} aria-haspopup="dialog" disabled={!phoneControl||Boolean(phoneControl.unavailable)} onClick={phoneControl?.open}>
+            {phoneControl?.state==='connected'||phoneControl?.state==='dialing'?<PhoneCall size={16}/>:<Phone size={16}/>}<span>电话</span>
+          </button>}
+        </div>
+      </div>
+      <div className="desktop-no-drag flex min-w-0 items-center">
+        <div className="workbench-titlebar-tools flex min-w-0 items-center gap-1">
+          <WorkbenchExtensionActions menus={extensions.menus} location="toolbar" onError={setNotice}/>
+          {characterMenu&&<WorkbenchCharacterMenu {...characterMenu} portraitVisible={portraitVisible} onToggleEditing={()=>{showEditors();characterMenu.onToggleEditing();if(!characterMenu.editing&&portraitTab?.group==='panel')setShowRun(false)}} onTogglePortrait={()=>{showEditors();if(portraitVisible&&portraitTab)close(portraitTab.id);else {characterMenu.onShowPortrait();if(portraitTab?.group==='panel')setShowRun(false)}}}/>}
+          <button className="workbench-icon" aria-label="切换主侧栏" aria-pressed={state.sidebarOpen} onClick={()=>{showEditors();void run('sidebar.toggle')}}><PanelLeft size={16}/></button>
+          <button type="button" className="workbench-icon" aria-label="切换工具侧栏"
+            aria-controls={hasAuxiliaryTabs?'workbench-tool-sidebar':'workbench-extension-menu'}
+            aria-expanded={hasAuxiliaryTabs?auxiliary:pluginMenu==='sidebar'}
+            onClick={()=>{if(hasAuxiliaryTabs)showEditors();void run('auxiliary.toggle')}}><PanelRight size={16}/></button>
+          <button className="workbench-icon" aria-label="切换运行面板" onClick={()=>{showEditors();void run('panel.toggle')}}><PanelBottom size={16}/></button>
+        </div>
+        <MainWindowControls />
+      </div>
+    </header>
+    <div className="workbench-main" data-activity-rail={activityRail ? '' : undefined}>
+    {activityRail?.(showEditors,sidebarWidth===64)}
+    <ApplicationPageLayout page={applicationPage} sessionId={sessionId} chat={chatSelection} editorVisible={editorVisible} editorPresent={editorPresent} pluginSurfaces={pluginSurfaces}>
     <div className="workbench-body">
-      {!sidebar&&extensions.menus.some(menu=>menu.location==='activity')&&<nav aria-label="扩展导航" className="flex w-16 shrink-0 flex-col border-r border-border">{extensionActivity}</nav>}
+      {!activityRail&&!sidebar&&extensions.menus.some(menu=>menu.location==='activity')&&<nav aria-label="扩展导航" className="flex w-16 shrink-0 flex-col border-r border-border">{extensionActivity}</nav>}
       <div className="workbench-sidebar" data-collapsed={sidebarWidth===64}>{sidebar}</div>
       {sidebarWidth>64&&<WorkbenchSeparator label="主侧栏宽度" value={sidebarWidth} min={Math.min(220,sidebarMax)} max={sidebarMax} onChange={sidebarWidth=>dispatch({type:'layout',patch:{sidebarWidth}})}/>}
       <div className="workbench-editors workbench-panel-layout" data-position={compact?'bottom':state.panelPosition}>
@@ -201,17 +237,13 @@ export function Workbench({state,dispatch,sidebar,children,sessionId,running,onS
     <footer className="workbench-status"><span>{running?'● 任务执行中':'就绪'}</span>{extensions.statusItems.filter(item=>item.alignment==='left').map(item=><button key={item.key} disabled={!item.command} onClick={()=>void Promise.resolve(item.command?.run()).catch(reason=>setNotice(String(reason)))}>{item.text}</button>)}<span role={error||notice?'alert':undefined}>{error||notice||store.notice||'Ctrl+Shift+P 打开命令 · 拖动标签或分隔线调整布局'}</span>{error&&onRetry&&<button onClick={onRetry}>重新连接工作台</button>}{extensions.operations.map(item=><button key={item.id} data-extension-running={item.execution.status().runningOperations>0} onClick={()=>item.controller.abort()}>{item.title} · 取消</button>)}{extensions.statusItems.filter(item=>item.alignment==='right').map(item=><button key={item.key} disabled={!item.command} onClick={()=>void Promise.resolve(item.command?.run()).catch(reason=>setNotice(String(reason)))}>{item.text}</button>)}<button onClick={()=>void run('panel.toggle')}>运行记录</button></footer>
     {layoutTabs.map(tab=>{
       const groupId=targetGroup(tab)
-      return <WorkbenchSurface key={tab.id} target={targets[groupId]??null} toolbarTarget={toolbarTargets[groupId]} visible={active&&!fullPage&&visible(tab)} name={tab.id} onActivate={()=>focus(tab.group)}><DocumentScope store={store} id={tab.id}><WorkbenchPhoneSlot.Provider value={phoneTab&&phoneTab.id===tab.id?registerPhone:null}>{content(tab)}</WorkbenchPhoneSlot.Provider></DocumentScope></WorkbenchSurface>
+      return <WorkbenchSurface key={tab.id} target={targets[groupId]??null} toolbarTarget={toolbarTargets[groupId]} visible={editorPresent&&visible(tab)} name={tab.id} onActivate={()=>focus(tab.group)}><DocumentScope store={store} id={tab.id}><WorkbenchPhoneSlot.Provider value={activeChatTab&&activeChatTab.id===tab.id?registerPhone:null}>{content(tab)}</WorkbenchPhoneSlot.Provider></DocumentScope></WorkbenchSurface>
     })}
     {typeof document==='undefined'&&children}
     {contextMenu&&<div role="menu" aria-label="文件扩展操作" className="fixed z-50 rounded border border-border bg-surface p-2 shadow-lg" style={{left:contextMenu.x,top:contextMenu.y}}>{extensions.menus.filter(menu=>menu.location==='editor/context').map(menu=><button key={menu.command.id} role="menuitem" className="block p-2" onClick={()=>{setContextMenu(undefined);void Promise.resolve(menu.command.run([contextMenu.path])).catch(reason=>setNotice(String(reason)))}}>{menu.command.title}</button>)}<button role="menuitem" onClick={()=>setContextMenu(undefined)}>关闭</button></div>}
-  </div></div>
-    {state.tabs.filter(tab=>tab.group==='application'||tab.group==='floating').map(tab=>{
-      const element=<DocumentScope store={store} id={tab.id}><ExtensionContributionContext.Provider value={{sessionAvailable:Boolean(tab.sessionId),sessionRunning:tab.sessionId===sessionId&&running,activeView:tab.kind==='plugin'?tab.viewKey:undefined}}>{content(tab)}</ExtensionContributionContext.Provider></DocumentScope>
-      return tab.group==='application'?<FullPagePluginSurface key={tab.id} tab={tab} visible={active&&fullPage?.id===tab.id} dirty={store.entry(tab.id).dirty}
-        onCommands={()=>setPalette(true)} notice={notice||store.notice} onBack={()=>dispatch({type:'dismissApplication'})} onClose={()=>close(tab.id)} onSave={()=>void store.save(tab.id).catch(reason=>setNotice(String(reason)))}>{element}</FullPagePluginSurface>
-        :<FloatingPluginSurface key={tab.id} tab={tab} store={store} onClose={()=>close(tab.id)}>{element}</FloatingPluginSurface>
-    })}
+    </ApplicationPageLayout>
+    </div>
+  </div>
     {typeof document==='undefined'?overlays:createPortal(overlays,document.body)}
   </></ExtensionActivityContext.Provider></ExtensionContributionContext.Provider></ExtensionWorkbenchContext.Provider>
 }

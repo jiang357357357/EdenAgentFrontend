@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeft, Code, History, Package, PackagePlus, RefreshCw, Store } from 'lucide-react'
-import { motion } from 'motion/react'
 import type { PluginPreviewInfo } from '@eden/api'
-import { pageEnterMotion } from '../../lib/page-motion'
 import { listPlugins, type Plugin } from '../../lib/agent-client'
 import { getRuntimeOriginRevision } from '../../lib/runtime-origin'
 import { JobOutcomeReview } from '../../components/chat/JobOutcomeReview'
@@ -36,7 +34,7 @@ export function PluginPage({ onBack }: { onBack():void }) {
   }
   const choose=(next:View)=>{setView(next);setVisited(current=>current.includes(next)?current:[...current,next])}
   const inspect=(value:PluginPreviewInfo)=>{setPreview(value);choose('install')}
-  return <motion.main {...pageEnterMotion} className="plugin-management theme-page bg-bg text-text">
+  return <main className="plugin-management theme-page bg-bg text-text">
     <header className="plugin-management-header"><button aria-label="返回" onClick={onBack}><ArrowLeft size={18}/></button><div><h1>插件管理</h1><p>{plugins.length} 个已安装插件</p></div>
       <button aria-label="刷新插件列表" disabled={loading||busy} onClick={()=>{setError('');void refresh().catch(reason=>setError(String(reason)))}}><RefreshCw size={16} className={loading?'animate-spin':''}/><span>刷新</span></button></header>
     <nav className="plugin-management-nav surface-scrollbars" role="tablist" aria-label="插件管理分类">{sections.map(([key,label,Icon])=><button key={key} id={`${id}-${key}`} role="tab" aria-selected={view===key} aria-controls={`${id}-${key}-panel`} onClick={()=>choose(key)}><Icon size={16}/>{label}</button>)}</nav>
@@ -48,5 +46,5 @@ export function PluginPage({ onBack }: { onBack():void }) {
       {key==='development'&&<div className="plugin-settings-view"><PluginDevelopment onChanged={refresh}/></div>}
       {key==='recovery'&&<div className="plugin-settings-view"><h2>插件恢复</h2><p className="plugin-view-description">检查迁移副本和未确认的插件钩子作业，按实际结果继续处理。</p><PluginRecovery disabled={busy||Boolean(preview)} onPreview={inspect}/><JobOutcomeReview kind="plugin.hook" title="插件钩子作业恢复"/></div>}
     </section>)}</div>
-  </motion.main>
+  </main>
 }

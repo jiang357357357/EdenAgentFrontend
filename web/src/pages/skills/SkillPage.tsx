@@ -1,4 +1,3 @@
-import { pageEnterMotion } from "../../lib/page-motion"
 import { SkillInstallDialog } from './SkillInstallDialog'
 import { SkillManagement } from "./SkillManagement"
 import { useSkillClient } from '../../lib/skill-client'
@@ -16,7 +15,6 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react"
-import { motion } from "motion/react"
 import {
   getToolStatus,
   type InstalledSkill,
@@ -166,9 +164,7 @@ function ScopedSkillPage({ onBack, sessionId }: { onBack: () => void; sessionId?
 
 
   return (
-    <motion.main
-      key="skills"
-      {...pageEnterMotion}
+    <main
       className="theme-page surface-scrollbars flex h-full min-h-0 flex-col bg-bg text-text"
     >
       <div className="grid min-h-0 flex-1 grid-cols-[30%_31%_minmax(0,1fr)] bg-bg">
@@ -221,7 +217,7 @@ function ScopedSkillPage({ onBack, sessionId }: { onBack: () => void; sessionId?
           </div>}
           <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
             {loading && skills.length === 0 ? (
-              <div className="flex h-40 items-center justify-center text-sm text-text-muted">
+              <div data-page-loading="" className="flex h-40 items-center justify-center text-sm text-text-muted">
                 <LoaderCircle className="mr-2 h-5 w-5 animate-spin" />
                 读取技能目录
               </div>
@@ -442,6 +438,6 @@ function ScopedSkillPage({ onBack, sessionId }: { onBack: () => void; sessionId?
       </div>
 
       {installOpen && <SkillInstallDialog onClose={() => setInstallOpen(false)} onInstalled={refresh} sessionId={sessionId} />}
-    </motion.main>
+    </main>
   )
 }

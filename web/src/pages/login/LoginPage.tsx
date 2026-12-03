@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { LoginForm, type LoginFormProps } from './LoginForm'
 import { StartupOpening } from '../startup/StartupOpening'
 import { useStartupOpeningReplay } from '../startup/useStartupOpeningReplay'
+import { MainWindowControls } from '../../components/layout/MainWindowControls'
 
 export function LoginPage(props: LoginFormProps) {
   const { opening, visible, sequence, complete } = useStartupOpeningReplay(false)
@@ -14,6 +15,6 @@ export function LoginPage(props: LoginFormProps) {
       <LoginForm {...props} />
     </main>
     </motion.div>
-    {opening ? <StartupOpening key={sequence} active={visible} onComplete={complete} /> : null}
+    {opening ? <StartupOpening key={sequence} active={visible} onComplete={complete} /> : <MainWindowControls floating />}
   </div>
 }

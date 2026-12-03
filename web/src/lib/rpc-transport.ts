@@ -552,6 +552,7 @@ export function apiSession(session: import("@eden/api").SessionSummary): ApiSess
     sourceChannel: session.sourceChannel,
     runtimeOrigin: session.runtimeOrigin,
     runtimeStatus: session.executionStatus,
+    activeTurnID: session.activeTurnId,
     time: { created: Number(session.createdAt), updated: Number(session.updatedAt) },
     participants,
     participantAssistantIDs: participants.map((participant) => participant.assistantID),
@@ -1009,6 +1010,7 @@ export function mapMemoForView(memo: MemoInfo): JsonObject {
 
 export function projectSessionEvent(event: SessionEvent, messageID?: string): JsonObject[] {
   const sessionID = event.sessionId
+  if (event.eventType === "agent.message_start" && sessionEventMessageID(event).startsWith("signal:")) return []
   const completedTool = messageID ? toolResultPart(event, messageID) : undefined
   if (completedTool) {
     return [{ type: "message.part.updated", properties: { sessionID, part: completedTool } }]
@@ -1159,6 +1161,10 @@ export function projectSessionEvent(event: SessionEvent, messageID?: string): Js
         timing: { startedAt: Number(event.createdAt) } } }] : []),
       { type: "session.status", properties: { sessionID, status: { type: "busy" } } },
     ]
+  }
+  if (event.eventType === "input.signal.interrupted" || event.eventType === "input.signal.rejected") {
+    const inputID = optionalString(jsonObject(event.payload)?.inputId)
+    return inputID ? [{ type: "message.steer_failed", properties: { sessionID, messageID: `signal:${inputID}` } }] : []
   }
   if (event.eventType === "turn.completed" || event.eventType === "input.completed") {
     return [

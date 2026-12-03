@@ -59,16 +59,20 @@ test('native tray reopening replays the opening over retained room and login sta
     const preload = path.join(agent, 'frontend/desktop/src/preload.cjs')
     const visibility = path.join(agent, 'frontend/desktop/src/windows/main-window-visibility.cjs')
     const tray = path.join(agent, 'frontend/desktop/src/windows/tray-controller.cjs')
+    const windowCommands = path.join(agent, 'frontend/desktop/src/ipc/window-command-handlers.cjs')
     await writeFile(main, `const{app,BrowserWindow,ipcMain}=require('electron');
 const{EventEmitter}=require('node:events');
 const{attachMainWindowVisibility}=require(${JSON.stringify(visibility)});
 const{createTrayController}=require(${JSON.stringify(tray)});
+const{createWindowCommandHandlers}=require(${JSON.stringify(windowCommands)});
 app.disableHardwareAcceleration();app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 app.setPath('userData',${JSON.stringify(path.join(scratch, 'profile'))});app.on('window-all-closed',()=>{});
 app.whenReady().then(()=>{
  const win=globalThis.primary=new BrowserWindow({show:false,opacity:0,focusable:false,skipTaskbar:true,useContentSize:true,width:960,height:540,
- webPreferences:{preload:${JSON.stringify(preload)},sandbox:true,contextIsolation:true,nodeIntegration:false,offscreen:true,backgroundThrottling:false}});
+ webPreferences:{preload:${JSON.stringify(preload)},additionalArguments:['--eden-custom-main-titlebar'],sandbox:true,contextIsolation:true,nodeIntegration:false,offscreen:true,backgroundThrottling:false}});
  win.webContents.setFrameRate(30);attachMainWindowVisibility(win,{ipcMain});
+ const handlers=createWindowCommandHandlers({BrowserWindow});
+ ipcMain.handle('eden-agent:invoke',(event,command)=>command==='toggle_maximize_current_window' && handlers[command]({sender:event.sender}));
  class TestTray extends EventEmitter{setToolTip(){}setContextMenu(menu){this.menu=menu}}
  const icon={isEmpty:()=>false};
  globalThis.tray=createTrayController({Menu:{buildFromTemplate:menu=>menu},Tray:TestTray,nativeImage:{createFromPath:()=>icon},
@@ -89,12 +93,21 @@ app.whenReady().then(()=>{
       await writeFile(path.join(evidence, name + '.png'), Buffer.from(shot.data, 'base64')); images.push(name)
     }
     const active = value => page.waitForFunction(value => document.querySelector('[data-startup-opening-overlay]')?.getAttribute('data-opening-active') === String(value), value)
+    await page.addInitScript(() => {
+      window.windowControlsDuringOpening = false
+      new MutationObserver(() => {
+        if (document.querySelector('[data-startup-opening-overlay]') && document.querySelector('.main-window-controls')) {
+          window.windowControlsDuringOpening = true
+        }
+      }).observe(document, { childList: true, subtree: true })
+    })
     const show = async (menu = false) => {
       await application.evaluate((_electron, menu) => menu ? globalThis.trayIcon.menu[0].click() : globalThis.trayIcon.emit('click'), menu)
       await active(true)
     }
     const hide = async () => { await application.evaluate(() => globalThis.primary.hide()); await active(false) }
     const overlay = page.locator('[data-startup-opening-overlay]')
+    const windowControls = page.locator('.main-window-controls')
     const actor = page.getByRole('button', { name: '呼唤阿罗娜，打开登录', exact: true })
     const skip = () => page.getByRole('button', { name: '跳过开场动画' }).click()
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto(origin)
@@ -107,6 +120,10 @@ app.whenReady().then(()=>{
     await show(); await overlay.frameLocator('iframe').locator('#halo-stage[style*="scale("]').waitFor()
     await capture('initial-tray-opening')
     assert.equal(await overlay.count(), 1); await actor.waitFor()
+    await windowControls.waitFor()
+    assert.equal(await page.evaluate(() => window.windowControlsDuringOpening), false)
+    assert.deepEqual(await windowControls.locator('button').evaluateAll(buttons => buttons.map(button => button.ariaLabel)),
+      ['最小化', '最大化或还原', '关闭窗口'])
     await application.evaluate(() => globalThis.primary.webContents.setBackgroundThrottling(false))
     checks.push('hidden-startup-pauses-until-real-tray-show-and-then-plays-the-opening')
 
@@ -192,12 +209,28 @@ app.whenReady().then(()=>{
     await page.getByLabel('用户名', { exact: true }).fill('temporary-expired-session')
     await page.getByLabel('密码', { exact: true }).fill('temporary-not-real')
     assert.equal(await overlay.count(), 0)
+    await windowControls.waitFor()
     await hide(); await show(true)
+    assert.equal(await windowControls.count(), 0)
     assert.equal(await page.getByRole('textbox', { name: '用户名', exact: true }).count(), 0)
     await page.keyboard.type('must-not-reach-the-form')
     assert.equal(await page.locator('input[name="password"]').inputValue(), 'temporary-not-real')
     await page.waitForTimeout(1450); await capture('standalone-login-tray-opening')
     await skip(); await page.getByRole('textbox', { name: '用户名', exact: true }).waitFor()
+    await windowControls.waitFor()
+    assert.equal(await page.evaluate(() => window.windowControlsDuringOpening), false)
+    const maximize = windowControls.getByRole('button', { name: '最大化或还原' })
+    for (const expected of [true, false]) {
+      await maximize.click()
+      const actual = await application.evaluate(async (_electron, expected) => {
+        for (let attempt = 0; attempt < 40 && globalThis.primary.isMaximized() !== expected; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+        return globalThis.primary.isMaximized()
+      }, expected)
+      assert.equal(actual, expected)
+    }
+    checks.push('window-button-maximizes-and-restores-the-native-window')
     assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'temporary-expired-session')
     assert.equal(await page.getByLabel('密码', { exact: true }).inputValue(), 'temporary-not-real')
     checks.push('standalone-login-after-expired-auth-replays-from-tray-and-preserves-input')

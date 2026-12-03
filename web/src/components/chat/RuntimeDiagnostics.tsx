@@ -8,15 +8,15 @@ import { useRuntimeOrigin } from '../../lib/use-runtime-origin'
 import type { Session } from '../../types'
 
 type DiagnosticSession = Pick<Session, 'id' | 'title'>
-export function RuntimeDiagnostics({ sessions, activeSessionId, iconOnly = false }: { sessions: DiagnosticSession[]; activeSessionId?: string; iconOnly?: boolean }) {
+export function RuntimeDiagnostics({ sessions, activeSessionId }: { sessions: DiagnosticSession[]; activeSessionId?: string }) {
   const [open, setOpen] = useState(false)
   const origin = useRuntimeOrigin()
-  return <div className={iconOnly ? "shrink-0" : "flex items-center justify-between gap-4 border-b border-border px-2 py-5"}>
-    {!iconOnly && <div><h3 className="text-sm font-medium">运行诊断</h3>
-      <p className="mt-1 text-xs text-text-muted">查看会话同步、工具执行和外部工具连接记录。</p></div>}
+  return <div className="flex items-center justify-between gap-4 border-b border-border px-2 py-5">
+    <div><h3 className="text-sm font-medium">运行诊断</h3>
+      <p className="mt-1 text-xs text-text-muted">查看会话同步、工具执行和外部工具连接记录。</p></div>
     <button type="button" onClick={() => setOpen(true)} aria-label="打开运行诊断" title="运行诊断" aria-haspopup="dialog"
-      className={iconOnly ? "flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-card hover:text-text" : "flex shrink-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-card"}>
-      <Activity className="h-4 w-4" />{!iconOnly && "打开窗口"}
+      className="flex shrink-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-card">
+      <Activity className="h-4 w-4" />打开窗口
     </button>
     {open && createPortal(<DiagnosticsDialog key={origin} sessions={sessions} initialSessionId={activeSessionId} onClose={() => setOpen(false)} />, document.body)}
   </div>

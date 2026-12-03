@@ -30,21 +30,18 @@ window.sessionMenuStore = new Map(["first", "second", "third"].map((id, index) =
   { id, title: `会话 ${index + 1}`, archived: false, status: "active", purpose: "user_chat", sourceChannel: "app", createdAt: 1000, updatedAt: 2000 }]))
 let renamed = "", deleted = "", selected = "", failArchive = false
 const noop = () => {}
-const navigation = { onOpenRoles: noop, onOpenSelfAwake: noop,
-  onOpenMemo: noop, onOpenSkills: noop, onOpenConnectors: noop, onOpenConfiguration: noop, onOpenSettings: noop }
 const sessions = (): Session[] => [...window.sessionMenuStore.values()].map(item => ({ ...item, date: "今天", messages: [] }))
 const archive = async (id: string, value: boolean) => {
   if (failArchive) throw new Error("保存归档失败，请重试。")
   window.sessionMenuStore.get(id)!.archived = value
 }
 function renderSidebar() {
-  flushSync(() => root.render(<Sidebar {...navigation} sessions={sessions()} activeId="first" activity="sessions"
+  flushSync(() => root.render(<Sidebar sessions={sessions()} activeId="first" activity="sessions"
     onSelect={id => { selected = id }} onArchive={async (id, value) => { await archive(id, value); renderSidebar() }}
     onPin={async () => {}}
     onRename={async (id, title) => { renamed = id; window.sessionMenuStore.get(id)!.title = title; renderSidebar() }}
     onDelete={async id => { deleted = id; window.sessionMenuStore.delete(id); renderSidebar() }}
-    onNewSession={noop} onOpenAllSessions={noop} onOpenFile={noop} onWorkspaceChanged={noop}
-    onOpenSharedWorkspace={noop} onActivityChange={noop} />))
+    onNewSession={noop} onOpenFile={noop} onWorkspaceChanged={noop} onOpenSharedWorkspace={noop} />))
 }
 const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-session-select="${id}"]`)!
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
@@ -98,7 +95,7 @@ window.runSessionMenuTests = async () => {
   assert(window.sessionMenuStore.get("second")!.archived, "archive is confirmed by backend state")
   results.archiveFailureAndSuccess = true
 
-  flushSync(() => root.render(<AllSessionsPage origin="local" onBack={noop} navigation={navigation} onArchive={archive} />))
+  flushSync(() => root.render(<AllSessionsPage origin="local" onBack={noop} onArchive={archive} />))
   await until(() => host.textContent!.includes("编辑后的会话"))
   const filter = host.querySelector<HTMLSelectElement>('[aria-label="筛选归档状态"]')!
   filter.value = "archived"; filter.dispatchEvent(new Event("change", { bubbles: true }))

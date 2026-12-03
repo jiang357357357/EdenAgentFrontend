@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, MoreHorizontal, NotebookPen, Plus, RefreshCw, Search, X } from "lucide-react"
-import { motion } from "motion/react"
 import { MemoNotificationsPanel } from "../../components/memos/MemoNotificationsPanel"
 import { MemoJobRecoveryPanel } from "../../components/memos/MemoJobRecoveryPanel"
 import type { ApiMemo } from "../../lib/agent-client"
-import { pageEnterMotion } from "../../lib/page-motion"
 import { cn } from "../../lib/utils"
 import { MemoDetail } from "./MemoDetail"
 import { MemoEditor } from "./MemoEditor"
@@ -71,8 +69,7 @@ export function MemoPage({ onBack, roleSessionId }: { onBack: () => void; roleSe
   }
 
   return (
-    <motion.div
-      {...pageEnterMotion}
+    <div
       className="theme-page fixed inset-0 z-10 flex h-dvh w-full flex-col overflow-hidden bg-bg font-sans text-text"
     >
       <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border/70 px-4 py-4 lg:gap-5 lg:px-7">
@@ -208,6 +205,6 @@ export function MemoPage({ onBack, roleSessionId }: { onBack: () => void; roleSe
         onClose={workspace.closeEditor}
         onSave={() => void save()}
       />
-    </motion.div>
+    </div>
   )
 }

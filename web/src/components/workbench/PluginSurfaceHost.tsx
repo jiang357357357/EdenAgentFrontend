@@ -4,18 +4,18 @@ import type { WorkbenchTab } from './workbench-state'
 import type { DocumentLifecycle } from './document-lifecycle'
 import { claimPluginWindow, pluginWindowMount, preparePluginWindow, preparePluginWindowClose, releasePluginWindow } from './plugin-windows'
 
-export function FullPagePluginSurface({tab,visible,onBack,onClose,onSave,onCommands,notice,dirty,children}:{
-  tab:WorkbenchTab;visible:boolean;onBack():void;onClose():void;onSave():void;onCommands():void;notice?:string;dirty:boolean;children:ReactNode
+export function FullPagePluginSurface({tab,visible,onBack,onClose,onSave,notice,dirty,children}:{
+  tab:WorkbenchTab;visible:boolean;onBack():void;onClose():void;onSave():void;notice?:string;dirty:boolean;children:ReactNode
 }) {
   const root=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{if(visible)root.current?.focus({preventScroll:true})},[visible])
-  return createPortal(<div ref={root} tabIndex={-1} hidden={!visible} inert={!visible} data-plugin-full-page={tab.id}
-    className="fixed inset-0 z-20 flex flex-col overflow-hidden bg-bg text-text outline-none">
+  return <div ref={root} tabIndex={-1} hidden={!visible} inert={!visible} data-plugin-full-page={tab.id}
+    className="absolute inset-0 flex flex-col overflow-hidden bg-bg text-text outline-none">
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface px-4">
       <button type="button" onClick={onBack}>返回工作台</button><strong className="min-w-0 flex-1 truncate">{tab.title}{dirty?' · 未保存':''}</strong>
-      <button onClick={onCommands}>命令</button>{dirty&&<button onClick={onSave}>保存</button>}<button onClick={onClose} aria-label={'关闭独占页面 '+tab.title}>关闭</button>
+      {dirty&&<button onClick={onSave}>保存</button>}<button onClick={onClose} aria-label={'关闭独占页面 '+tab.title}>关闭</button>
     </header>{notice&&<p role="status" className="shrink-0 px-4 py-2">{notice}</p>}<div className="min-h-0 flex-1 overflow-auto">{children}</div>
-  </div>,document.body)
+  </div>
 }
 
 export function FloatingPluginSurface({tab,store,onClose,children}:{tab:WorkbenchTab;store:DocumentLifecycle;onClose():void;children:ReactNode}) {

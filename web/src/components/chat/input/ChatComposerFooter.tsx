@@ -84,6 +84,15 @@ export function ChatComposerFooter({
 }: ChatComposerFooterProps) {
   if (hideComposerFooter) return null
 
+  const runningAbort = disabled ? onAbort : undefined
+  const canFollowUp = Boolean(runningAbort && allowFollowUp)
+  const stopCurrentTurn = !canFollowUp || isDialogMode || !draft?.trim() ? runningAbort : undefined
+  const primaryAction = stopCurrentTurn ? (
+    <StopButton overlay={overlay} onStop={() => void stopCurrentTurn()} />
+  ) : (
+    <SendButton canSend={canSend} disabled={disabled && !canFollowUp} dialogMode={isDialogMode} onSend={onSend} />
+  )
+
   return (
     <>
         <div className={cn("absolute z-20 flex h-[5.4vh] items-center justify-between gap-[1.4vh]", overlay ? "inset-x-[2.4vh] bottom-[1.6vh]" : "workbench-composer-row bottom-[1.7vh] left-[2.4vh] right-[9.1vh]") }>
@@ -121,15 +130,13 @@ export function ChatComposerFooter({
                 <button type="button" onPointerDown={onDragPointerDown} onPointerUp={onDragPointerCancel} onPointerLeave={onDragPointerCancel} onPointerCancel={onDragPointerCancel} onContextMenu={(event) => event.preventDefault()} className="hidden h-[4.2vh] w-[4.2vh] items-center justify-center rounded-[1.2vh] text-text/85 transition-colors hover:bg-highlight/10 hover:text-text sm:flex" aria-label="长按移动窗口" title="长按移动窗口"><Move className="h-[2.1vh] w-[2.1vh]" /></button>
               </>
             )}
-            {overlay ? disabled && onAbort ? <><SendButton canSend={canSend} disabled={!allowFollowUp} dialogMode={isDialogMode} overlay onSend={onSend} /><StopButton overlay onStop={() => void onAbort()} /></> : <SendButton canSend={canSend} disabled={disabled} dialogMode={isDialogMode} overlay onSend={onSend} /> : null}
+            {overlay && primaryAction}
           </div>
         </div>
       {!overlay ? (
         <>
         <div className="workbench-composer-send absolute bottom-[1.5vh] right-[2.4vh] z-30">
-          <div className="flex flex-col items-center gap-[0.9vh]">
-            {disabled && onAbort ? <><SendButton canSend={canSend} disabled={!allowFollowUp} dialogMode={isDialogMode} overlay={false} onSend={onSend} /><StopButton overlay={false} onStop={() => void onAbort()} /></> : <SendButton canSend={canSend} disabled={disabled} dialogMode={isDialogMode} overlay={false} onSend={onSend} />}
-          </div>
+          {primaryAction}
         </div>
           <div className="workbench-composer-meters absolute bottom-[1.75vh] right-[-7.5vh] z-30 flex flex-col items-center gap-[0.9vh]">
             <ReplyTimer sessionId={sessionId} />

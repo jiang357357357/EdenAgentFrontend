@@ -96,7 +96,7 @@ export function MemoTimeline(props: MemoTimelineProps) {
       </div>
       <div className="surface-scrollbars min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-busy={props.loading}>
         {props.loading && !count ? (
-          <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-text-muted" role="status">
+          <div data-page-loading="" className="flex min-h-48 items-center justify-center gap-2 text-sm text-text-muted" role="status">
             <LoaderCircle className="h-4 w-4 animate-spin" />
             正在加载备忘…
           </div>

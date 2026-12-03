@@ -1,7 +1,5 @@
 import { useEffect, useId, useState } from "react"
 import { ArrowLeft, FolderSync, RefreshCw, X } from "lucide-react"
-import { motion } from "motion/react"
-import { pageEnterMotion } from "../../lib/page-motion"
 import { NoticeCard } from "../../components/feedback"
 import type { SharedWorkspaceStateOwner } from "../../components/shared-workspace/shared-workspace-state"
 import { sharedButtonClass } from "../../components/shared-workspace/shared-workspace-view"
@@ -50,7 +48,7 @@ export function SharedWorkspacePageView({ owner, root, choosing = false, directo
     onChooseWorkspace()
   }
   const error = directoryError || state.error
-  return <motion.main {...pageEnterMotion} className="flex h-full min-h-0 w-full flex-col bg-library-bg text-text" aria-labelledby="shared-workspace-title">
+  return <main className="flex h-full min-h-0 w-full flex-col bg-library-bg text-text" aria-labelledby="shared-workspace-title">
     <PageHeader loading={state.loading} busy={busy || !state.posture || state.deployment?.state === 'running'} mode={state.posture?.mode ?? null}
       deploying={state.deployment?.state === 'running'} onBack={onBack} onRefresh={() => void owner.refresh(true)}
       onSelectMode={value => { void owner.selectPosture(value) }} />
@@ -82,7 +80,7 @@ export function SharedWorkspacePageView({ owner, root, choosing = false, directo
           </section>)}
       </div>
     </div>
-  </motion.main>
+  </main>
 }
 
 function PageHeader({ loading, busy, mode, deploying, onBack, onRefresh, onSelectMode }: {

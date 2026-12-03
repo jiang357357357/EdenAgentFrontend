@@ -713,6 +713,7 @@ function attachRendererDiagnostics(targetWindow, label) {
 
 function createWindow() {
   const preload = path.join(__dirname, "preload.cjs")
+  const customTitlebar = process.platform === "win32"
 
   mainWindow = new BrowserWindow({
     title: APP_WINDOW_TITLE,
@@ -722,14 +723,14 @@ function createWindow() {
     minHeight: 1,
     center: true,
     show: false,
-    frame: true,
-    titleBarStyle: "default",
+    frame: !customTitlebar,
     autoHideMenuBar: true,
     transparent: false,
     backgroundColor: "#f5f5f4",
     icon: resolveWindowIcon(),
     webPreferences: {
       preload,
+      ...(customTitlebar ? { additionalArguments: ["--eden-custom-main-titlebar"] } : {}),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

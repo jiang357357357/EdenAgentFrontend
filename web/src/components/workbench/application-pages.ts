@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 /** Application navigation is independent of movable chat/file/extension documents. */
 export const applicationPageTitles: Record<string, string> = {
@@ -19,6 +19,19 @@ export interface ChatParticipantSelection {
 
 export interface ApplicationPageRoute {
   id: string
+  motion?: ApplicationPageMotion | null
+  contentRef?: Ref<HTMLDivElement>
   render(page: string, sessionId?: string, chat?: ChatParticipantSelection): ReactNode
   onChange(page: string): void
+}
+
+export interface ApplicationPageMotion {
+  from: string
+  to: string
+  phase: 'preparing' | 'revealing'
+}
+
+export function applicationLayerState(page: string, motion?: ApplicationPageMotion | null) {
+  if (motion?.to === page) return motion.phase
+  return motion?.from === page && motion.phase === 'revealing' ? 'outgoing' : 'active'
 }

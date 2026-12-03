@@ -30,7 +30,7 @@ import {
   startCompanionDirectorRun,
 } from "./companion-director-state"
 import { upsertSubagentThread } from "./subagent-state"
-import { findOptimisticUserHandoff } from "./message-identity"
+import { findOptimisticUserHandoff, isSteerMessage } from "./message-identity"
 import type {
   PendingPermission,
   PendingQuestion,
@@ -185,6 +185,7 @@ function upsertSession(state: RuntimeState, info: ApiSession): RuntimeSession {
         ...sessionArchiveState(existing, info.archived, info.time.updated),
         ...sessionPinState(existing, info.pinned, info.pinUpdatedAt ?? 0),
         status: reconcileRuntimeSessionStatus(existing.status, info.runtimeStatus),
+        activeTurnID: info.activeTurnID === undefined ? existing.activeTurnID : info.activeTurnID ?? undefined,
         title: info.title || existing.title || "新会话",
         contextTokens: info.contextTokens ?? existing.contextTokens,
         tokenBreakdown: info.tokenBreakdown ?? existing.tokenBreakdown,
@@ -205,6 +206,7 @@ function upsertSession(state: RuntimeState, info: ApiSession): RuntimeSession {
         contextTokens: info.contextTokens,
         tokenBreakdown: info.tokenBreakdown,
         status: info.runtimeStatus ?? "idle",
+        activeTurnID: info.activeTurnID ?? undefined,
         messageOrder: [],
         messages: {},
         createdAt: info.time.created,
@@ -539,6 +541,7 @@ function replaceSessionMessages(session: RuntimeSession, messages: ApiMessage[])
     }
   }
   for (const message of localMessages) {
+    if (session.messages[message.id]) continue
     session.messages[message.id] = message
     session.messageOrder.push(message.id)
   }
@@ -597,7 +600,7 @@ function removeMessage(session: RuntimeSession, messageID: string) {
 function reconcileOptimisticUsers(session: RuntimeSession) {
   const serverUsers = session.messageOrder
     .map((messageID) => session.messages[messageID])
-    .filter((message): message is RuntimeMessage => Boolean(message && !message.localOnly && message.role === "user"))
+    .filter((message): message is RuntimeMessage => Boolean(message && !message.localOnly && message.role === "user" && !isSteerMessage(message.id)))
   const serverBySignature = new Map<string, RuntimeMessage[]>()
 
   for (const message of serverUsers) {
@@ -613,7 +616,7 @@ function reconcileOptimisticUsers(session: RuntimeSession) {
 
   for (const messageID of [...session.messageOrder]) {
     const message = session.messages[messageID]
-    if (!message?.localOnly || message.role !== "user" || message.deliveryState === "failed") continue
+    if (!message?.localOnly || message.role !== "user" || message.deliveryState === "failed" || isSteerMessage(message.id)) continue
     const exactServer = message.turnID
       ? serverUsers.find((candidate) => candidate.turnID === message.turnID && !consumedServerIDs.has(candidate.id))
       : undefined
@@ -641,12 +644,13 @@ function reconcileOptimisticUsers(session: RuntimeSession) {
 }
 
 function removeOptimisticMatch(session: RuntimeSession, serverMessageID: string, text: string) {
+  if (isSteerMessage(serverMessageID)) return
   const normalized = text.trim()
   if (!normalized) return
   for (const messageID of session.messageOrder) {
     if (messageID === serverMessageID) continue
     const message = session.messages[messageID]
-    if (!message?.localOnly || message.role !== "user" || message.deliveryState === "failed") continue
+    if (!message?.localOnly || message.role !== "user" || message.deliveryState === "failed" || isSteerMessage(message.id)) continue
     const content = message.partOrder
       .map((partID) => message.parts[partID])
       .filter((part): part is RuntimeTextPart => Boolean(part && part.type === "text"))
@@ -950,20 +954,23 @@ function isQuestionResolvedEvent(
 function applyMessageUpdate(state: RuntimeState, sessionID: string, info: ApiMessageInfo) {
   const session = ensureSession(state, sessionID)
   if (session.deletedMessageIds?.includes(info.id)) return
+  const existing = session.messages[info.id]
   const optimisticUser = info.role === "user"
-    ? findOptimisticUserHandoff(session.messageOrder, session.messages, info.time.created, info.turnID)
+    ? isSteerMessage(info.id)
+      ? existing?.localOnly ? existing : undefined
+      : findOptimisticUserHandoff(session.messageOrder, session.messages, info.time.created, info.turnID)
     : undefined
   const message = ensureMessage(session, {
     id: info.id,
     role: info.role,
     sessionID,
   })
-  if (optimisticUser && optimisticUser.id !== message.id) {
+  if (optimisticUser) {
     message.renderKey = optimisticUser.renderKey ?? optimisticUser.id
     message.partOrder = [...optimisticUser.partOrder]
     message.parts = { ...optimisticUser.parts }
     message.optimisticPartIDs = [...optimisticUser.partOrder]
-    removeMessage(session, optimisticUser.id)
+    if (optimisticUser.id !== message.id) removeMessage(session, optimisticUser.id)
   }
   applyMessageInfo(message, info)
   if (message.role === "assistant" && message.speaker?.avatarUrl) session.sidebarAvatarUrl = message.speaker.avatarUrl
@@ -1148,6 +1155,7 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
       if (action.expectedSession && state.sessions[action.sessionID] !== action.expectedSession) return state
       const session = ensureSession(next, action.sessionID)
       session.status = action.status
+      if (action.status === "idle") delete session.activeTurnID
       return next
     }
 
@@ -1187,7 +1195,7 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
       if (message?.localOnly && message.deliveryState === "sending") {
         message.deliveryState = "queued"
         message.turnID = action.turnID
-        if (session && action.turnID) reconcileOptimisticUsers(session)
+        if (session && action.turnID && !isSteerMessage(action.messageID)) reconcileOptimisticUsers(session)
       }
       return next
     }
@@ -1226,6 +1234,10 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
 
     case "event": {
       const event = action.event
+      if (event.type === "message.steer_failed" && typeof event.properties?.sessionID === "string" && typeof event.properties.messageID === "string") {
+        return runtimeReducer(state, failLocalUserMessage(event.properties.sessionID, event.properties.messageID,
+          "本轮未取用这条插话。", { followUp: true }))
+      }
       if (event.type === "session.deleted" && typeof event.properties?.sessionID === "string") {
         removeSessionState(next, event.properties.sessionID)
         return next
@@ -1445,13 +1457,17 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
           delete session.modelRetry
         }
         if (session.status === "idle") {
+          delete session.activeTurnID
           session.directorRun = completeCompanionDirectorRun(session.directorRun)
           upsertDirectorRun(session, session.directorRun)
         }
         return next
       }
       if (isTurnTimingEvent(event)) {
-        applyTurnTiming(ensureSession(next, event.properties.sessionID), event)
+        const session = ensureSession(next, event.properties.sessionID)
+        applyTurnTiming(session, event)
+        if (event.properties.timing.completedAt !== undefined && session.activeTurnID === event.properties.turnID) delete session.activeTurnID
+        else if (event.properties.timing.startedAt !== undefined && event.properties.timing.completedAt === undefined) session.activeTurnID = event.properties.turnID
         return next
       }
       if (isSessionErrorEvent(event)) {
@@ -1486,6 +1502,7 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
 
 function isRuntimeStateEvent(event: ApiEvent): boolean {
   if (isTurnTimingEvent(event)) return true
+  if (event.type === "message.steer_failed") return true
   if (event.type === "session.deleted" && typeof event.properties?.sessionID === "string") return true
   if (coordinationBatchFromEvent(event)) return true
   if (subagentFromEvent(event)) return true
@@ -1567,14 +1584,14 @@ export function pushLocalUserMessage(
   sessionID: string,
   content: string,
   attachments: PromptAttachment[],
-  options: { followUp?: boolean; createdAt?: number } = {},
+  options: { followUp?: boolean; createdAt?: number; clientUserMessageId?: string } = {},
 ): LocalUserMessageAction {
   const createdAt = options.createdAt ?? optimisticTimestamp()
   optimisticUserSequence += 1
   return {
     type: "localUserMessage",
     sessionID,
-    messageID: `local-user-${createdAt}-${optimisticUserSequence}`,
+    messageID: options.clientUserMessageId ? `signal:${options.clientUserMessageId}` : `local-user-${createdAt}-${optimisticUserSequence}`,
     createdAt,
     content,
     attachments,

@@ -53,7 +53,7 @@ export interface ChatPageProps extends QuestionActions {
   onPinSession: (id: string, pinned: boolean) => Promise<void>
   onNewSession: () => void
   onPrepareDraftVoiceCall?: () => Promise<DesktopVoiceDestination>
-  onSendMessage: (content: string, attachments: PromptAttachment[], voice?: DesktopVoiceTurn) => Promise<void>
+  onSendMessage: (content: string, attachments: PromptAttachment[], voice?: DesktopVoiceTurn, mode?: 'followUp') => Promise<void>
   onCompact: (instructions?: string) => Promise<void>
   onAbort: () => Promise<void>
   onFollowupSubagent: (target: string, message: string) => Promise<unknown>
@@ -75,7 +75,7 @@ export interface ChatPageProps extends QuestionActions {
   onOpenMemo: () => void
   onOpenSkills: () => void
   onOpenConnectors: () => void
-  onOpenConfiguration: () => void
+  onOpenConfiguration?: () => void
   onOpenCharacterConfiguration?: (view: CharacterConfigurationView) => void
   onOpenSharedWorkspace: (scope: SharedWorkspaceScope) => void
   sidebarActivity: "sessions" | "files"

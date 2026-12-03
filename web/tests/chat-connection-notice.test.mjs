@@ -68,13 +68,16 @@ test('first entry exposes the conversation toolbar before a session or preferenc
       connectionFeedback: { phase: 'idle', revision: 0, hasConnected: false } })
     const toolbar = html.match(/<header\b[^>]*aria-label="会话工具栏"[^>]*>(.*?)<\/header>/s)?.[1]
     assert.ok(toolbar, 'The empty conversation must retain its toolbar')
+    const titlebar = html.match(/<header\b[^>]*class="workbench-titlebar[^"]*"[^>]*>(.*?)<\/header>/s)?.[1]
+    const leftTools = titlebar?.split('<div class="workbench-titlebar-tools')[0]
+    assert.match(leftTools, /aria-label="主题"[^>]*>.*?<span>主题<\/span><\/button>/s)
     assert.match(html, /aria-label="编辑器标签 main"/)
-    for (const label of ['调整回复长度', '调整界面外观', '关闭新消息自动滚动']) {
+    for (const label of ['调整回复长度', '关闭新消息自动滚动']) {
       assert.ok(toolbar.includes(`aria-label="${label}"`), `${label} remains accessible`)
     }
-    assert.doesNotMatch(toolbar, /aria-label="调整角色位置"/)
+    assert.doesNotMatch(toolbar, /aria-label="(?:主题|调整角色位置)"/)
     assert.match(html, /aria-label="角色"/)
-    assert.equal(/<button\b[^>]*disabled=""[^>]*aria-label="调整界面外观"/.test(toolbar), !ready)
+    assert.equal(/<button\b[^>]*disabled=""[^>]*aria-label="主题"/.test(leftTools), !ready)
     assert.doesNotMatch(toolbar, /role="tab"/)
     assert.match(html, /想聊点什么？/)
     assert.match(html, /grid-rows-\[auto_auto_minmax\(0,1fr\)_auto\]/)

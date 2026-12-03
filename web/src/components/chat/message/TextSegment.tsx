@@ -26,6 +26,38 @@ interface TextSegmentProps {
   onEndSeekSpeech?: (segmentId: string) => void
 }
 
+function SpeechProgressBar({ segmentId, getSpeechProgress, onSeekSpeech, onBeginSeekSpeech, onEndSeekSpeech }: {
+  segmentId: string
+  getSpeechProgress: NonNullable<TextSegmentProps["getSpeechProgress"]>
+} & Pick<TextSegmentProps, "onSeekSpeech" | "onBeginSeekSpeech" | "onEndSeekSpeech">) {
+  const [progress, setProgress] = useState<SpeechProgress | null>(() => getSpeechProgress(segmentId))
+
+  useEffect(() => {
+    const update = () => setProgress(getSpeechProgress(segmentId))
+    update()
+    const timer = window.setInterval(update, 150)
+    return () => window.clearInterval(timer)
+  }, [getSpeechProgress, segmentId])
+
+  if (!progress) return null
+  const duration = Math.max(progress.duration, 0.01)
+  return <input
+    type="range"
+    min={0}
+    max={duration}
+    step={0.01}
+    value={Math.min(progress.currentTime, duration)}
+    onPointerDown={() => onBeginSeekSpeech?.(segmentId)}
+    onPointerUp={() => onEndSeekSpeech?.(segmentId)}
+    onPointerCancel={() => onEndSeekSpeech?.(segmentId)}
+    onLostPointerCapture={() => onEndSeekSpeech?.(segmentId)}
+    onChange={(event) => onSeekSpeech?.(segmentId, Number(event.currentTarget.value))}
+    className="mt-[0.65vh] h-[0.35vh] w-full cursor-pointer accent-accent"
+    aria-label="语音播放进度"
+    aria-valuetext={`${Math.round(progress.currentTime)} 秒，共 ${Math.round(progress.duration)} 秒`}
+  />
+}
+
 export function TextSegment({
   segment,
   isUser,
@@ -53,18 +85,6 @@ export function TextSegment({
   const segmentComplete = segment.state !== "streaming"
   const canSpeak = (segmentComplete || clip?.status === "synthesizing" || activeSpeechSegmentId === speechSegmentId) && Boolean(textForTTS(visibleContent, ttsMode))
   const playing = activeSpeechSegmentId === speechSegmentId && !speechPaused
-  const [activeProgress, setActiveProgress] = useState<SpeechProgress | null>(null)
-
-  useEffect(() => {
-    if (activeSpeechSegmentId !== speechSegmentId || !getSpeechProgress) {
-      setActiveProgress(null)
-      return
-    }
-    const update = () => setActiveProgress(getSpeechProgress(speechSegmentId))
-    update()
-    const timer = window.setInterval(update, 150)
-    return () => window.clearInterval(timer)
-  }, [activeSpeechSegmentId, getSpeechProgress, speechSegmentId])
 
   return (
     <div
@@ -124,21 +144,13 @@ export function TextSegment({
               </button>
             ) : null}
           </div>
-          {activeProgress ? (
-            <input
-              type="range"
-              min={0}
-              max={Math.max(activeProgress.duration, 0.01)}
-              step={0.01}
-              value={Math.min(activeProgress.currentTime, Math.max(activeProgress.duration, 0.01))}
-              onPointerDown={() => onBeginSeekSpeech?.(speechSegmentId)}
-              onPointerUp={() => onEndSeekSpeech?.(speechSegmentId)}
-              onPointerCancel={() => onEndSeekSpeech?.(speechSegmentId)}
-              onLostPointerCapture={() => onEndSeekSpeech?.(speechSegmentId)}
-              onChange={(event) => onSeekSpeech?.(speechSegmentId, Number(event.currentTarget.value))}
-              className="mt-[0.65vh] h-[0.35vh] w-full cursor-pointer accent-accent"
-              aria-label="语音播放进度"
-              aria-valuetext={`${Math.round(activeProgress.currentTime)} 秒，共 ${Math.round(activeProgress.duration)} 秒`}
+          {activeSpeechSegmentId === speechSegmentId && getSpeechProgress ? (
+            <SpeechProgressBar
+              segmentId={speechSegmentId}
+              getSpeechProgress={getSpeechProgress}
+              onSeekSpeech={onSeekSpeech}
+              onBeginSeekSpeech={onBeginSeekSpeech}
+              onEndSeekSpeech={onEndSeekSpeech}
             />
           ) : null}
         </div>

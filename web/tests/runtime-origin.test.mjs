@@ -44,11 +44,12 @@ test("logging out clears the origin so the next login asks again", () => {
   assert.match(authSource, /export function clearAuth\(options:[\s\S]*?if \(!options\.preserveRuntimeOrigin\) clearRuntimeOrigin\(\)/)
 })
 
-test("the sidebar configuration button opens local runtime configuration", () => {
-  assert.match(sidebarSource, /ActivityButton label="配置"[\s\S]*?onClick=\{onOpenConfiguration\}/)
-  assert.match(chatPageSource, /onOpenConfiguration=\{onOpenConfiguration\}/)
+test("only Local mode supplies the left navigation with an entry to local runtime configuration", () => {
+  assert.match(sidebarSource, /\{onOpenConfiguration && <ActivityButton label="配置"[\s\S]*?onClick=\{onOpenConfiguration\}/)
+  assert.match(chatPageSource, /<ActivityRail[\s\S]*?onOpenConfiguration=\{onOpenConfiguration\}/)
   assert.match(appSource, /const handleOpenConfiguration = \(\) => \{[\s\S]*?setActivePage\("configuration"\)/)
-  assert.match(appSource, /onOpenConfiguration=\{handleOpenConfiguration\}/)
+  assert.match(appSource, /const openLocalConfiguration = runtimeOrigin === "local" \? handleOpenConfiguration : undefined/)
+  assert.match(appSource, /onOpenConfiguration=\{openLocalConfiguration\}/)
   assert.match(configurationPageSource, /尘世配置/)
   assert.match(configurationPageSource, /saveLocalRuntimeConfig\(form\)/)
   assert.match(configurationPageSource, /testLocalRuntimeConfig\(form\)/)

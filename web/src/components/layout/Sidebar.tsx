@@ -18,10 +18,10 @@ import {
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { ExtensionActivityContext } from "../plugin-ui/ExtensionWorkbenchContext"
 import { VirtualSessionList } from "./VirtualSessionList"
+import { ActivityRailButton } from "./ActivityRailButton"
 import type { WorkspaceEntry } from "../../lib/agent-client"
 import { WorkspaceExplorer } from "./WorkspaceExplorer"
 import type { SharedWorkspaceScope } from "../shared-workspace/use-shared-workspace"
-import { cn } from "../../lib/utils"
 import type { Session } from "../../types"
 
 interface SidebarProps {
@@ -33,21 +33,12 @@ interface SidebarProps {
   onArchive: (id: string, archived: boolean) => Promise<void> | void
   onPin: (id: string, pinned: boolean) => Promise<void> | void
   onNewSession: () => void
-  onOpenRoles: () => void
-  onOpenSelfAwake: () => void
-  onOpenAllSessions: () => void
-  onOpenMemo: () => void
-  onOpenSkills: () => void
-  onOpenConnectors: () => void
-  onOpenConfiguration: () => void
-  onLogout?: () => Promise<void> | void
-  logoutLabel?: string
-  onOpenSettings: () => void
   onOpenFile: (entry: WorkspaceEntry) => void
   onWorkspaceChanged: () => void
   onOpenSharedWorkspace: (scope: SharedWorkspaceScope) => void
   activity: "sessions" | "files"
-  onActivityChange: (activity: "sessions" | "files") => void
+  panelOpen?: boolean
+  onClosePanel?: () => void
 }
 
 interface ActivityButtonProps {
@@ -57,8 +48,8 @@ interface ActivityButtonProps {
   onClick: () => void
 }
 
-export interface ActivityRailProps {
-  active?: "files" | "sessions" | "allSessions" | "configuration"
+interface ActivityRailProps {
+  active?: string
   onOpenFiles: () => void
   onOpenSessions: () => void
   onOpenAllSessions: () => void
@@ -67,30 +58,14 @@ export interface ActivityRailProps {
   onOpenMemo: () => void
   onOpenSkills: () => void
   onOpenConnectors: () => void
-  onOpenConfiguration: () => void
+  onOpenConfiguration?: () => void
   onLogout?: () => Promise<void> | void
   logoutLabel?: string
   onOpenSettings: () => void
 }
 
 function ActivityButton({ label, icon: Icon, active, onClick }: ActivityButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "group relative flex h-[7.2vh] min-h-12 w-full flex-col items-center justify-center gap-[0.35vh] border-l-2 text-text-muted transition-colors",
-        active
-          ? "border-accent bg-accent/5 text-accent"
-          : "border-transparent hover:bg-card hover:text-text",
-      )}
-      aria-label={label}
-      title={label}
-    >
-      <Icon className="h-[2.5vh] min-h-5 w-[2.5vh] min-w-5" />
-      <span className="text-[1.15vh] leading-none">{label}</span>
-    </button>
-  )
+  return <ActivityRailButton label={label} active={active} icon={<Icon />} onClick={onClick} />
 }
 
 export function ActivityRail({
@@ -110,20 +85,20 @@ export function ActivityRail({
 }: ActivityRailProps) {
   const extensionActivity = useContext(ExtensionActivityContext)
   return (
-    <nav className="flex h-full w-16 shrink-0 flex-col border-r border-border bg-transparent" aria-label="主导航">
+    <nav className="workbench-activity-rail flex shrink-0 flex-col border-r border-border bg-bg/72 backdrop-blur-xl" aria-label="主导航">
       <div className="min-h-0 flex-1 overflow-y-auto pb-[0.6vh]">
         <ActivityButton label="文件" icon={FolderOpen} active={active === "files"} onClick={onOpenFiles} />
         <ActivityButton label="会话" icon={MessageSquare} active={active === "sessions"} onClick={onOpenSessions} />
         <ActivityButton label="所有会话" icon={List} active={active === "allSessions"} onClick={onOpenAllSessions} />
-        <ActivityButton label="值日生" icon={UserRoundCheck} onClick={onOpenRoles} />
-        <ActivityButton label="自醒" icon={Sparkles} onClick={onOpenSelfAwake} />
-        <ActivityButton label="备忘" icon={FileText} onClick={onOpenMemo} />
-        <ActivityButton label="技能" icon={Brain} onClick={onOpenSkills} />
-        <ActivityButton label="连接器" icon={Cable} onClick={onOpenConnectors} />
+        <ActivityButton label="值日生" icon={UserRoundCheck} active={active === "assistant-switcher"} onClick={onOpenRoles} />
+        <ActivityButton label="自醒" icon={Sparkles} active={active === "selfAwake"} onClick={onOpenSelfAwake} />
+        <ActivityButton label="备忘" icon={FileText} active={active === "memo"} onClick={onOpenMemo} />
+        <ActivityButton label="技能" icon={Brain} active={active === "skills"} onClick={onOpenSkills} />
+        <ActivityButton label="连接器" icon={Cable} active={active === "connectors"} onClick={onOpenConnectors} />
         {extensionActivity}
       </div>
-      <ActivityButton label="配置" icon={SlidersHorizontal} active={active === "configuration"} onClick={onOpenConfiguration} />
-      <ActivityButton label="设置" icon={Settings} onClick={onOpenSettings} />
+      {onOpenConfiguration && <ActivityButton label="配置" icon={SlidersHorizontal} active={active === "configuration"} onClick={onOpenConfiguration} />}
+      <ActivityButton label="设置" icon={Settings} active={active === "settings"} onClick={onOpenSettings} />
       {onLogout && <ActivityButton label={logoutLabel} icon={LogOut} onClick={() => { void onLogout() }} />}
     </nav>
   )
@@ -138,34 +113,23 @@ export function Sidebar({
   onArchive,
   onPin,
   onNewSession,
-  onOpenRoles,
-  onOpenSelfAwake,
-  onOpenAllSessions,
-  onOpenMemo,
-  onOpenSkills,
-  onOpenConnectors,
-  onOpenConfiguration,
-  onLogout,
-  logoutLabel = "退出登录",
-  onOpenSettings,
   onOpenFile,
   onWorkspaceChanged,
   onOpenSharedWorkspace,
   activity,
-  onActivityChange,
+  panelOpen = false,
+  onClosePanel,
 }: SidebarProps) {
-  const [panelOpen, setPanelOpen] = useState(false)
   const sidebarRef = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (!panelOpen) return
-    const outside = (event: PointerEvent) => { if (!sidebarRef.current?.contains(event.target as Node)) setPanelOpen(false) }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setPanelOpen(false) }
-    const resize = () => setPanelOpen(false)
+    if (!panelOpen || !onClosePanel) return
+    const outside = (event: PointerEvent) => { if (!sidebarRef.current?.contains(event.target as Node)) onClosePanel() }
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClosePanel() }
     document.addEventListener('pointerdown', outside)
     window.addEventListener('keydown', escape)
-    window.addEventListener('resize', resize)
-    return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', escape); window.removeEventListener('resize', resize) }
-  }, [panelOpen])
+    window.addEventListener('resize', onClosePanel)
+    return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', escape); window.removeEventListener('resize', onClosePanel) }
+  }, [panelOpen, onClosePanel])
   const [query, setQuery] = useState("")
   const [renamingSession, setRenamingSession] = useState<{ id: string; title: string } | null>(null)
   const filteredSessions = useMemo(() => {
@@ -175,24 +139,8 @@ export function Sidebar({
 
   return (
     <aside ref={sidebarRef} data-panel-open={panelOpen} aria-label="会话与文件导航" className="chat-sidebar relative z-20 flex h-full w-[20vw] min-w-[280px] max-w-[360px] shrink-0 border-r border-border bg-bg/72 backdrop-blur-xl">
-        <ActivityRail
-          active={activity}
-          onOpenFiles={() => { onActivityChange("files"); setPanelOpen(!sidebarRef.current?.closest('.workbench-sidebar[data-collapsed=false]')) }}
-          onOpenSessions={() => { onActivityChange("sessions"); setPanelOpen(!sidebarRef.current?.closest('.workbench-sidebar[data-collapsed=false]')) }}
-          onOpenAllSessions={onOpenAllSessions}
-          onOpenRoles={onOpenRoles}
-          onOpenSelfAwake={onOpenSelfAwake}
-          onOpenMemo={onOpenMemo}
-          onOpenSkills={onOpenSkills}
-          onOpenConnectors={onOpenConnectors}
-          onOpenConfiguration={onOpenConfiguration}
-          onLogout={onLogout}
-          logoutLabel={logoutLabel}
-          onOpenSettings={onOpenSettings}
-        />
-
         <div className="chat-sidebar-content flex min-w-0 flex-1 flex-col">
-          <button type="button" className="chat-sidebar-panel-close m-2 ml-auto h-8 w-8 shrink-0 items-center justify-center rounded bg-card text-text-muted" aria-label="关闭导航侧栏" onClick={() => setPanelOpen(false)}><X className="h-4 w-4" /></button>
+          <button type="button" className="chat-sidebar-panel-close m-2 ml-auto h-8 w-8 shrink-0 items-center justify-center rounded bg-card text-text-muted" aria-label="关闭导航侧栏" onClick={onClosePanel}><X className="h-4 w-4" /></button>
           {activity === "sessions" ? <><div className="flex items-center gap-2 border-b border-border p-3">
             <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 text-text-muted focus-within:border-accent/50 focus-within:text-text">
               <Search className="h-4 w-4 shrink-0" />
@@ -215,9 +163,12 @@ export function Sidebar({
           </div>
 
           <VirtualSessionList sessions={filteredSessions} activeId={activeId} resetKey={query}
-            onSelect={id => { onSelect(id); setPanelOpen(false) }} onRename={setRenamingSession} onDelete={onDelete} onArchive={onArchive} onPin={onPin} /></> : (
+            onSelect={id => { onSelect(id); onClosePanel?.() }} onRename={setRenamingSession} onDelete={onDelete} onArchive={onArchive} onPin={onPin} /></> : (
             <WorkspaceExplorer sessionId={activeId || undefined} onSelect={onSelect}
-              onOpenFile={entry => { onOpenFile(entry); setPanelOpen(false) }} onWorkspaceChanged={onWorkspaceChanged} onOpenSharedWorkspace={onOpenSharedWorkspace} />
+              onOpenFile={entry => { onOpenFile(entry); onClosePanel?.() }} onWorkspaceChanged={onWorkspaceChanged} onOpenSharedWorkspace={scope => {
+                onClosePanel?.()
+                onOpenSharedWorkspace(scope)
+              }} />
           )}
 
         </div>

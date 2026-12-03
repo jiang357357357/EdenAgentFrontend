@@ -9,7 +9,6 @@ import {
   readMessageReply,
     getPermissionMode,
     getRuntimeModelConfig,
-  followUpTurn,
   getSubagentThreadDetails as getSubagentThreadDetailsRaw,
   followupSubagent as followupSubagentRaw,
   interruptSubagent as interruptSubagentRaw,
@@ -32,7 +31,7 @@ import {
   updateSessionParticipants as updateSessionParticipantsRaw,
   subscribeEvents,
 } from '../lib/agent-client';
-import type { ApiEvent, PendingCameraCapture, PendingScreenCapture } from '../lib/agent-client';
+import type { ApiEvent, ApiSession, PendingCameraCapture, PendingScreenCapture } from '../lib/agent-client';
 import {
   acceptLocalUserMessage,
   applyRuntimeEvent,
@@ -200,10 +199,14 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
 
   const refreshSessions = useCallback(async (current: RefreshGuard = captureRefreshGuard()) => {
     if (!current()) return [];
-    const sessions = (await listSessionsRaw()).filter((session) => !deletedSessionIdsRef.current.has(session.id)
+    const visibleSessions = (rows: ApiSession[]) => rows.filter((session) => !deletedSessionIdsRef.current.has(session.id)
       && (!options.sessionOnly || session.id === activeSessionIdRef.current));
+    const sessions = visibleSessions(await listSessionsRaw(page => {
+      if (current()) dispatch(hydrateSessionList(visibleSessions(page), options.autoSelectFirst !== false));
+    }));
     if (!current()) return [];
     const visible = new Set(sessions.map((session) => session.id));
+    dispatch(hydrateSessionList(sessions, options.autoSelectFirst !== false));
     const hidden = await Promise.all(cachedSessionIdsRef.current.filter((id) => !visible.has(id))
       .map(async (id) => await isBackgroundSession(id) ? id : undefined));
     if (!current()) return [];
@@ -212,9 +215,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
       dispatch(removeSession(id));
       if (activeSessionIdRef.current === id) activeSessionIdRef.current = undefined;
     }
-    const remaining = sessions.filter((session) => !deletedSessionIdsRef.current.has(session.id));
-    dispatch(hydrateSessionList(remaining, options.autoSelectFirst !== false));
-    return remaining;
+    return visibleSessions(sessions);
   }, [captureRefreshGuard, options.autoSelectFirst, options.sessionOnly]);
 
   const refreshSessionMessages = useCallback(async (sessionID?: string, current: RefreshGuard = captureRefreshGuard()) => {
@@ -538,7 +539,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
   }, [defaultParticipantID, draftParticipantIDs, isRuntimeReady, materializeDraftSession]);
 
   const sendMessage = useCallback(
-    async (content: string, attachments: PromptAttachment[], voice?: DesktopVoiceTurn) => {
+    async (content: string, attachments: PromptAttachment[], voice?: DesktopVoiceTurn, mode?: 'followUp') => {
       let sessionID = activeSessionIdRef.current;
       if (!isRuntimeReady()) {
         throw new Error('Eden Agent runtime is not authenticated');
@@ -546,26 +547,13 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
       if (voice && voice.sessionId !== sessionID) throw new Error('通话会话已切换，请重新拨打');
       const fromDraft = !sessionID;
       if (!sessionID) sessionID = (await materializeDraftSession()).id;
-      if (sendingSessionIdsRef.current.has(sessionID)) {
+      if (mode || sendingSessionIdsRef.current.has(sessionID)) {
         if (voice) throw new Error('请等当前回复结束后再说');
         if (attachments.length > 0) {
           throw new Error('运行中的后续消息暂不支持附件，请等待当前回合结束。');
         }
         if (!content.trim()) return;
-        const optimisticMessage = pushLocalUserMessage(sessionID, content, attachments, { followUp: true });
-        dispatch(optimisticMessage);
-        try {
-          const accepted = await followUpTurn(sessionID, content);
-          if (!deletedSessionIdsRef.current.has(sessionID)) dispatch(acceptLocalUserMessage(sessionID, optimisticMessage.messageID, accepted.turnId ?? undefined));
-        } catch (error) {
-          if (!deletedSessionIdsRef.current.has(sessionID)) dispatch(failLocalUserMessage(
-            sessionID,
-            optimisticMessage.messageID,
-            error instanceof Error ? error.message : String(error),
-            { followUp: true },
-          ));
-          throw error;
-        }
+        await sendPromptAsync(sessionID, content, []);
         return;
       }
 

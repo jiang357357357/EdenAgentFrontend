@@ -16,7 +16,6 @@ export function SendButton({
   canSend: boolean
   disabled?: boolean
   dialogMode: boolean
-  overlay: boolean
   onSend: () => void
 }) {
   const enabled = canSend && !disabled && !dialogMode
@@ -30,9 +29,7 @@ export function SendButton({
       disabled={!enabled}
       className={cn(
         "flex h-[5.2vh] w-[5.2vh] flex-shrink-0 items-center justify-center rounded-full shadow-none transition-[background-color,color,opacity] disabled:cursor-not-allowed",
-        enabled
-          ? "bg-accent text-on-accent hover:bg-accent-hover"
-          : "bg-surface-disabled text-text-disabled",
+        enabled ? "bg-accent text-on-accent hover:bg-accent-hover" : "bg-surface-disabled text-text-disabled",
       )}
       aria-label="发送"
       title="发送"

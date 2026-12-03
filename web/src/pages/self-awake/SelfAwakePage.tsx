@@ -1,7 +1,6 @@
 import { DiaryContent } from "./DiaryContent"
 import { SelfAwakeDiaryClearButton } from "./SelfAwakeDiaryClearButton"
 import { SelfAwakeControl } from "./SelfAwakeControl"
-import { pageEnterMotion } from "../../lib/page-motion"
 import { SelfAwakeModelCalls } from "./SelfAwakeModelCalls"
 import { SelfAwakeDiaryFooter } from "./SelfAwakeDiaryFooter"
 import { selfAwakeElapsed, selfAwakeRecordMatches } from "../../lib/self-awake-metrics"
@@ -21,7 +20,6 @@ import {
   UserRound,
   X,
 } from "lucide-react"
-import { motion } from "motion/react"
 import { SelfAwakeExecutionDialog } from "./SelfAwakeExecutionDialog"
 import journalWorkspaceBackground from "../../assets/self-awake/journal-workspace-bg.png"
 import type { AuthUser, CoreAssistant } from "../../lib/auth"
@@ -492,9 +490,7 @@ export function SelfAwakePage({ currentUser, onBack }: SelfAwakePageProps) {
   }, [activeView, openDiaryPath, selectedDiary, selectedRun?.finished_at])
 
   return (
-    <motion.div
-      key="self-awake"
-      {...pageEnterMotion}
+    <div
       className="theme-page fixed inset-0 z-10 flex h-[100vh] w-[100vw] flex-col overflow-hidden bg-bg bg-cover bg-center font-sans text-text"
     >
       {executionRunId && <SelfAwakeExecutionDialog runId={executionRunId} onClose={closeExecution} />}
@@ -705,7 +701,7 @@ export function SelfAwakePage({ currentUser, onBack }: SelfAwakePageProps) {
                   </aside>
                 </div>
               ) : (
-                <div className="flex h-full flex-col items-center justify-center text-center text-text-muted">
+                <div data-page-loading={loading ? "" : undefined} className="flex h-full flex-col items-center justify-center text-center text-text-muted">
                   <NotebookText className="mb-[1.2vh] h-[4.6vh] w-[4.6vh] text-accent/70" />
                   <div className="font-serif text-[2.6vh] text-text">{loading ? "正在读取自醒记录" : error ? "自醒记录读取失败" : searchQuery ? "没有匹配的自醒记录" : "等待第一次自醒"}</div>
                   <div className="mt-[0.7vh] text-[1.75vh]">{loading ? "请稍候。" : error ? "请点击顶部刷新重试。" : searchQuery ? "换个关键词试试。" : "这里会显示她后台醒来后的观察报告。"}</div>
@@ -719,7 +715,7 @@ export function SelfAwakePage({ currentUser, onBack }: SelfAwakePageProps) {
           <aside className="flex min-h-0 flex-col overflow-hidden border-r border-border bg-card/90">
             <div className="flex shrink-0 items-baseline gap-[0.85vw] px-[3vw] pb-[1.8vh] pt-[2.7vh]">
               <div className="shrink-0 font-serif text-[2.5vh] text-text">手帐目录</div>
-              <div className="min-w-0 truncate text-[1.75vh] text-text-muted">
+              <div data-page-loading={loading ? "" : undefined} className="min-w-0 truncate text-[1.75vh] text-text-muted">
                 {loading
                   ? "正在读取"
                   : normalizedDiarySearch
@@ -933,6 +929,6 @@ export function SelfAwakePage({ currentUser, onBack }: SelfAwakePageProps) {
           </section>
         </main>
       )}
-    </motion.div>
+    </div>
   )
 }

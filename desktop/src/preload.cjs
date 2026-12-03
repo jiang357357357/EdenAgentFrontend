@@ -6,6 +6,7 @@ function convertFileSrc(filePath) {
 
 contextBridge.exposeInMainWorld("edenAgentDesktop", {
   desktopControlWindow: true,
+  customMainTitlebar: process.argv.includes("--eden-custom-main-titlebar"),
   rendererReady() {
     ipcRenderer.send("eden-agent:renderer-ready")
   },

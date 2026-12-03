@@ -14,7 +14,7 @@ if (typeof window !== 'undefined') {
 }
 
 /** Share in-flight snapshots only; completed results never become a stale history cache. */
-export function coalesceSessionSnapshot<T>(key: string, read: () => Promise<T>): Promise<T> {
+export function coalesceSessionSnapshot<T>(key: string, read: (assertCurrent: () => void) => Promise<T>): Promise<T> {
   const origin = getStoredRuntimeOrigin(), revision = getRuntimeOriginRevision(), token = getStoredToken()
   const epoch = generation, operations = pending
   const scopedKey = JSON.stringify([origin, revision, token, key])
@@ -24,7 +24,7 @@ export function coalesceSessionSnapshot<T>(key: string, read: () => Promise<T>):
     if (generation !== epoch || getStoredRuntimeOrigin() !== origin || getRuntimeOriginRevision() !== revision || getStoredToken() !== token)
       throw new Error('账号或世界已切换，请重新读取会话')
   }
-  const task = Promise.resolve().then(() => { assertCurrent(); return read() }).then(result => {
+  const task = Promise.resolve().then(() => { assertCurrent(); return read(assertCurrent) }).then(result => {
     assertCurrent()
     return result
   }).finally(() => {

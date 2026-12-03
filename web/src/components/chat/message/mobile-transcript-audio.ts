@@ -15,6 +15,7 @@ interface Playback extends VoiceMessage {
   index: number
   offset: number
   revision: number
+  loadedRevision: number
   url?: string
   onComplete?: () => void
 }
@@ -95,6 +96,7 @@ export function useTranscriptAudio(suspended = false) {
     playback.index = index
     playback.offset = offset
     playback.audio.onended = null
+    playback.audio.onerror = null
     playback.audio.onloadedmetadata = null
     playback.audio.pause()
     setState({ key: playback.key, status: "loading" })
@@ -114,6 +116,8 @@ export function useTranscriptAudio(suspended = false) {
       playback.audio.onended = () => void playClip(playback, index + 1, 0, true, next)
       playback.audio.onerror = () => fail(playback, "手机无法解码这段回复音频")
       playback.audio.onloadedmetadata = () => {
+        if (active.current !== playback || playback.revision !== revision) return
+        playback.loadedRevision = revision
         const duration = playback.audio.duration
         if (Number.isFinite(duration) && duration > 0) {
           playback.clips[index].duration = duration
@@ -149,7 +153,7 @@ export function useTranscriptAudio(suspended = false) {
 
   function start(message: VoiceMessage, onComplete?: () => void) {
     const next = { ...message, clips: message.clips.map(clip => ({ ...clip })), audio: new Audio(),
-      controller: new AbortController(), index: 0, offset: 0, revision: 0, ...(onComplete ? { onComplete } : {}) }
+      controller: new AbortController(), index: 0, offset: 0, revision: 0, loadedRevision: 0, ...(onComplete ? { onComplete } : {}) }
     active.current = next
     void playClip(next, 0)
   }
@@ -173,7 +177,8 @@ export function useTranscriptAudio(suspended = false) {
     const playback = active.current
     if (playback?.key !== key) return null
     const elapsed = playback.clips.slice(0, playback.index).reduce((total, clip) => total + clip.duration, 0)
-    const offset = playback.audio.readyState > 0 ? playback.audio.currentTime : playback.offset
+    const offset = playback.loadedRevision === playback.revision && playback.audio.readyState > 0
+      ? playback.audio.currentTime : playback.offset
     return { position: elapsed + offset, duration: voiceDuration(playback.clips) }
   }, [])
 

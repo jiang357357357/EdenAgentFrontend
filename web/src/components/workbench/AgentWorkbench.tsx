@@ -1,23 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion } from 'motion/react'
 import { Workbench } from './Workbench'
 import { useChatWorkbench } from './use-chat-workbench'
 import { SessionChatEditor } from './SessionChatEditor'
-import { Sidebar } from '../layout'
+import { ActivityRail, Sidebar } from '../layout'
 import { CharacterPanel } from '../character'
+import { BackgroundControls } from '../chat/BackgroundControls'
 import { PermissionRequestCard } from '../requests'
 import { defaultAppearance } from '../../lib/use-appearance-preference'
 import { getStoredRuntimeOrigin } from '../../lib/runtime-origin'
-import { pageEnterMotion } from '../../lib/page-motion'
 import type { ChatPageProps } from '../../pages/chat/chat-page-props'
 import { ChatConversation } from '../../pages/chat/ChatConversation'
-import { ApplicationPageLayout } from './ApplicationPageLayout'
-import { isApplicationPage, type ChatParticipantSelection } from './application-pages'
+import type { ChatParticipantSelection } from './application-pages'
 export function AgentWorkbench(props: ChatPageProps) {
   const {sessions,activeSessionId,currentUser,assistant,assistantError,activeCharacterAction,isThinking,backgroundPreference,backgroundImageUrl,appearancePreference,onSelectSession,onNewSession,applicationPage,onOpenPlugins,onDeleteSession,onRenameSession,onArchiveSession,onPinSession,onOpenAssistantSwitcher,onOpenSelfAwake,onOpenAllSessions,onOpenMemo,onOpenSkills,onOpenConnectors,onOpenConfiguration,onLogout,onOpenSettings,onOpenSharedWorkspace,sidebarActivity,onSidebarActivityChange,activePendingPermissions,onPermissionReply}=props
   const [characterEditing,setCharacterEditing]=useState(false)
-  const applicationActive=isApplicationPage(applicationPage?.id)
+  const [sidebarPanelOpen, setSidebarPanelOpen] = useState(false)
+  const closeSidebarPanel = useCallback(() => setSidebarPanelOpen(false), [])
   const workbench=useChatWorkbench({account:String(currentUser?.id??'local'),sessionId:activeSessionId,sessions,onSelectSession,onNewSession,onShowChat:()=>applicationPage?.onChange('chat')})
   const [chatSelections, setChatSelections] = useState<Record<string, ChatParticipantSelection>>({})
   const registerChatSelection = useCallback((selection: ChatParticipantSelection) => {
@@ -31,6 +30,9 @@ export function AgentWorkbench(props: ChatPageProps) {
     })
   }, [])
   const { active, focused } = workbench.state
+  const page = applicationPage?.id ?? 'chat'
+  const activeActivity = page === 'chat' ? (active.application ? undefined : sidebarActivity)
+    : page === 'shared-workspace' ? 'files' : page
   const focusedDocumentId = active.application ?? active[focused]
   const chatSelection = focusedDocumentId ? chatSelections[focusedDocumentId] : undefined
   useEffect(()=>{
@@ -44,9 +46,7 @@ export function AgentWorkbench(props: ChatPageProps) {
     window.addEventListener('keydown',finish)
     return()=>window.removeEventListener('keydown',finish)
   },[characterEditing])
-  return (<ApplicationPageLayout page={applicationPage} sessionId={activeSessionId} chat={chatSelection}><motion.div
-      key="chat-with-character"
-      {...pageEnterMotion}
+  return (<div
       className="chat-workspace theme-page fixed inset-0 z-10 flex h-[100vh] w-[100vw] overflow-hidden bg-bg interface-background interface-dark font-sans text-text"
       style={
         {
@@ -60,9 +60,22 @@ export function AgentWorkbench(props: ChatPageProps) {
         } as React.CSSProperties
       }
     >
-      <Workbench state={workbench.state} dispatch={workbench.dispatch} sessionId={activeSessionId} running={isThinking} active={!applicationActive}
+      <Workbench state={workbench.state} dispatch={workbench.dispatch} sessionId={activeSessionId} running={isThinking}
+        applicationPage={applicationPage} chatSelection={chatSelection}
+        appearanceControl={<BackgroundControls
+          value={backgroundPreference}
+          ready={props.backgroundReady}
+          uploading={props.backgroundUploading}
+          saving={props.backgroundSaving || props.appearanceSaving}
+          settingError={props.appearanceSettingError}
+          appearance={appearancePreference}
+          appearanceReady={props.appearanceReady}
+          onChange={props.onBackgroundChange}
+          onAppearanceChange={props.onAppearanceChange}
+          onSelectImage={props.onBackgroundImageSelect}
+        />}
         characterMenu={{origin:getStoredRuntimeOrigin()??'local',name:assistant?.name||assistant?.character?.name,
-          onConfigure:view=>{if(props.onOpenCharacterConfiguration)props.onOpenCharacterConfiguration(view);else onOpenConfiguration()},
+          onConfigure:props.onOpenCharacterConfiguration??onOpenConfiguration,
           onOpenRoster:onOpenAssistantSwitcher,
           editing:characterEditing,onToggleEditing:()=>{setCharacterEditing(!characterEditing);if(!characterEditing)workbench.openPortrait()},
           onShowPortrait:()=>{setCharacterEditing(false);workbench.openPortrait()}}}
@@ -73,6 +86,28 @@ export function AgentWorkbench(props: ChatPageProps) {
           onOpenSessionAssistantSwitcher={() => { workbench.select(tab.id); props.onOpenSessionAssistantSwitcher() }} />}
         portrait={<CharacterPanel showEmpty editing={characterEditing} assistant={assistant} assistantError={assistantError} activeAction={activeCharacterAction}
           onConfigure={()=>{if(getStoredRuntimeOrigin()==='local'&&props.onOpenCharacterConfiguration)props.onOpenCharacterConfiguration('visual');else onOpenAssistantSwitcher()}} />}
+        activityRail={(showEditors, sidebarCollapsed) => {
+          const openSidebar = (activity: 'sessions' | 'files') => {
+            onSidebarActivityChange(activity)
+            setSidebarPanelOpen(sidebarCollapsed)
+            showEditors()
+          }
+          return <ActivityRail
+            active={activeActivity}
+            onOpenFiles={() => openSidebar('files')}
+            onOpenSessions={() => openSidebar('sessions')}
+            onOpenAllSessions={onOpenAllSessions}
+            onOpenRoles={onOpenAssistantSwitcher}
+            onOpenSelfAwake={onOpenSelfAwake}
+            onOpenMemo={onOpenMemo}
+            onOpenSkills={onOpenSkills}
+            onOpenConnectors={onOpenConnectors}
+            onOpenConfiguration={onOpenConfiguration}
+            onOpenSettings={onOpenSettings}
+            onLogout={onLogout}
+            logoutLabel={getStoredRuntimeOrigin() === "local" ? "返回世界选择" : "退出登录"}
+          />
+        }}
         sidebar={<Sidebar
         sessions={sessions}
         activeId={activeSessionId}
@@ -82,21 +117,12 @@ export function AgentWorkbench(props: ChatPageProps) {
         onArchive={onArchiveSession}
         onPin={onPinSession}
         onNewSession={workbench.newChat}
-        onOpenRoles={onOpenAssistantSwitcher}
-        onOpenSelfAwake={onOpenSelfAwake}
-        onOpenAllSessions={onOpenAllSessions}
-        onOpenMemo={onOpenMemo}
-        onOpenSkills={onOpenSkills}
-        onOpenConnectors={onOpenConnectors}
-        onOpenConfiguration={onOpenConfiguration}
-        onLogout={onLogout}
-        logoutLabel={getStoredRuntimeOrigin() === "local" ? "返回世界选择" : "退出登录"}
-        onOpenSettings={onOpenSettings}
         onOpenFile={workbench.openFile}
         onWorkspaceChanged={workbench.resetFiles}
         onOpenSharedWorkspace={onOpenSharedWorkspace}
         activity={sidebarActivity}
-        onActivityChange={onSidebarActivityChange}
+        panelOpen={sidebarPanelOpen}
+        onClosePanel={closeSidebarPanel}
       />}
       >
         {typeof document==='undefined'&&<ChatConversation {...props}/>}
@@ -117,5 +143,5 @@ export function AgentWorkbench(props: ChatPageProps) {
           )
         : null}
 
-    </motion.div></ApplicationPageLayout>)
+    </div>)
 }

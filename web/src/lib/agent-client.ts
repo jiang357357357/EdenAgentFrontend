@@ -14,6 +14,7 @@ import { buildSessionEnvironment } from "./session-environment"
 import { getRuntimeModelConfig } from "./runtime-model-client"
 import { hasConfiguredRuntimeModel } from "./runtime-models"
 import { coalesceSessionSnapshot } from './session-snapshot-requests'
+import { readSessionList } from './session-list-requests'
 import type { DesktopVoiceTurn } from './agent-voice-call'
 export { getRuntimeModelConfig, updateRuntimeModel } from "./runtime-model-client"
 export type { RuntimeModelConfig, RuntimeModelOption, ModelSelectionTarget } from "./runtime-models"
@@ -74,6 +75,7 @@ export type ApiSession = {
   sourceChannel?: "app" | "qq" | "douyin" | "internal"
   runtimeOrigin?: "mon" | "local"
   runtimeStatus?: import("../types").SessionStatus
+  activeTurnID?: string | null
   contextTokens?: number
   tokenBreakdown?: import("../types").TokenBreakdown
   mode?: "companion" | "solo"
@@ -1146,10 +1148,13 @@ export async function isBackgroundSession(sessionId: string): Promise<boolean> {
   }
 }
 
-export function listSessionsRaw() {
-  return coalesceSessionSnapshot('session.list', async () => {
-    const sessions = await rpcRequest("session.list", { limit: 50, includeClosed: false, archived: false })
-    return sessions.filter(isAppChatSession).map(apiSession)
+export function listSessionsRaw(onPage?: (sessions: ApiSession[]) => void) {
+  const map = (sessions: import("@eden/api").SessionSummary[]) => sessions.filter(isAppChatSession).map(apiSession)
+  return coalesceSessionSnapshot('session.list', async assertCurrent => {
+    const sessions = await readSessionList((limit, offset) => rpcRequest("session.list", {
+      limit, includeClosed: false, archived: false, ...(offset === undefined ? {} : { offset }),
+    }), assertCurrent, page => onPage?.(map(page)))
+    return map(sessions)
   })
 }
 
@@ -1422,10 +1427,6 @@ export async function sendPromptAsync(sessionID: string, content: string, attach
 export async function compactSession(sessionID: string, instructions?: string) {
   await rpcRequest("session.compact", { sessionId: sessionID, instructions: instructions?.trim() || "" })
   return { accepted: true, sessionID }
-}
-
-export async function steerTurn(sessionID: string, content: string) {
-  return rpcRequest("turn.steer", { sessionId: sessionID, text: content })
 }
 
 export async function followUpTurn(sessionID: string, content: string) {

@@ -67,7 +67,7 @@ export function StartupEntrance(props: StartupEntranceProps) {
     </div>
     <StartupSceneControls phase={phase} night={scene.night} ready={ready && !failed} pose={pose} poseCount={poseCount} onSkip={openDirectly}
       onChooseLighting={changeLighting} onNextPose={() => { if (phase === 'room' && ready && !failed && !props.isSubmitting) nextPose() }}
-      origin={selectedOrigin} isSubmitting={props.isSubmitting} onChooseOrigin={props.onChooseOrigin} />
+      origin={selectedOrigin} isSubmitting={props.isSubmitting} onChooseOrigin={props.onChooseOrigin} showWindowControls={!opening} />
     <StartupLoginStage {...props} phase={phase} command={command} failed={failed} opening={opening}
       characterName={scene.name} night={scene.night} characterBounds={foregroundBounds} onBack={back}
       onBounds={bounds => setProtectedAreas(current => JSON.stringify(current[0]) === JSON.stringify(bounds) ? current : [bounds])} />

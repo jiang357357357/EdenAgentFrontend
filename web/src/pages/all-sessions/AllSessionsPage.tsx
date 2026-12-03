@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Archive, ArchiveRestore, ArrowLeft, RefreshCw, Search } from "lucide-react"
-import { motion } from "motion/react"
-import { ActivityRail, type ActivityRailProps } from "../../components/layout"
 import { mapMessage, projectMessageEvents } from "../../lib/agent-client"
 import { rpcRequestForOrigin } from "../../lib/rpc-transport"
 import { formatLocalDateTime } from "../../lib/time"
-import { pageEnterMotion } from "../../lib/page-motion"
 import type { RpcMethodMap } from "../../lib/rpc-contracts"
 import type { MessageData } from "../../types"
 
 type SessionSummary = RpcMethodMap["session.list"]["result"][number]
 type Origin = "mon" | "local"
-type Navigation = Omit<ActivityRailProps, "active" | "onOpenFiles" | "onOpenSessions" | "onOpenAllSessions">
 type Category = "all" | "app" | "qq" | "douyin" | "self_awake" | "subagent"
 
 const categoryLabels: Record<Category, string> = {
@@ -29,10 +25,10 @@ interface AllSessionsPageProps {
   origin: Origin
   onBack: () => void
   onArchive: (id: string, archived: boolean) => Promise<void>
-  navigation: Navigation
+  refreshRequest?: number
 }
 
-export function AllSessionsPage({ origin, onBack, onArchive, navigation }: AllSessionsPageProps) {
+export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 }: AllSessionsPageProps) {
   const [sessions, setSessions] = useState<SessionSummary[]>([])
   const [selectedId, setSelectedId] = useState("")
   const [query, setQuery] = useState("")
@@ -41,16 +37,19 @@ export function AllSessionsPage({ origin, onBack, onArchive, navigation }: AllSe
   const [archivePending, setArchivePending] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [revision, setRevision] = useState(0)
+  const [localRefresh, setLocalRefresh] = useState(0)
+  const revision = refreshRequest + localRefresh
   const [messages, setMessages] = useState<MessageData[]>([])
   const [messageError, setMessageError] = useState("")
-  const [messagesLoading, setMessagesLoading] = useState(false)
+  const [loadedMessageScope, setLoadedMessageScope] = useState("")
   const [olderLoading, setOlderLoading] = useState(false)
   const [before, setBefore] = useState<string | null>(null)
   const messageScopeRef = useRef("")
-  messageScopeRef.current = `${origin}:${selectedId}:${revision}`
+  const messageScope = `${origin}:${selectedId}:${revision}`
+  messageScopeRef.current = messageScope
+  const messagesLoading = !!selectedId && loadedMessageScope !== messageScope
 
-  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  const refresh = useCallback(() => setLocalRefresh(value => value + 1), [])
 
   useEffect(() => {
     let disposed = false
@@ -88,22 +87,25 @@ export function AllSessionsPage({ origin, onBack, onArchive, navigation }: AllSe
 
   useEffect(() => {
     let disposed = false
-    setMessages([])
-    setBefore(null)
-    setMessageError("")
     setOlderLoading(false)
     if (!selectedId) return () => { disposed = true }
-    setMessagesLoading(true)
     void rpcRequestForOrigin(origin, "message.list", { sessionId: selectedId, limit: 50 })
       .then(page => {
         if (disposed) return
         setMessages(projectMessageEvents(page.items).map(mapMessage))
         setBefore(page.hasMore ? page.nextCursor : null)
+        setMessageError("")
+        setLoadedMessageScope(messageScope)
       })
-      .catch(reason => { if (!disposed) setMessageError(reason instanceof Error ? reason.message : String(reason)) })
-      .finally(() => { if (!disposed) setMessagesLoading(false) })
+      .catch(reason => {
+        if (disposed) return
+        setMessages([])
+        setBefore(null)
+        setMessageError(reason instanceof Error ? reason.message : String(reason))
+        setLoadedMessageScope(messageScope)
+      })
     return () => { disposed = true }
-  }, [origin, selectedId, revision])
+  }, [origin, selectedId, messageScope])
 
   const loadOlder = async () => {
     if (!selectedId || !before || olderLoading) return
@@ -124,8 +126,7 @@ export function AllSessionsPage({ origin, onBack, onArchive, navigation }: AllSe
     }
   }
 
-  return <motion.div {...pageEnterMotion} className="theme-page flex h-screen min-h-0 bg-bg text-text">
-    <ActivityRail {...navigation} active="allSessions" onOpenFiles={onBack} onOpenSessions={onBack} onOpenAllSessions={refresh} />
+  return <div className="theme-page flex h-screen min-h-0 bg-bg text-text">
     <aside className="flex w-[23vw] min-w-[280px] max-w-[390px] shrink-0 flex-col border-r border-border bg-card/35">
       <div className="border-b border-border px-4 py-4">
         <div className="flex items-center justify-between gap-2">
@@ -146,8 +147,8 @@ export function AllSessionsPage({ origin, onBack, onArchive, navigation }: AllSe
           </select>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {loading && <p className="p-3 text-sm text-text-muted">正在读取会话…</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto p-2" aria-busy={loading}>
+        {loading && !sessions.length && <p data-page-loading="" className="p-3 text-sm text-text-muted">正在读取会话…</p>}
         {error && <p role="alert" className="p-3 text-sm text-danger">{error}</p>}
         {!loading && !error && !filtered.length && <p className="p-3 text-sm text-text-muted">没有匹配的会话</p>}
         {filtered.map(session => <button key={session.id} type="button" onClick={() => setSelectedId(session.id)}
@@ -160,31 +161,33 @@ export function AllSessionsPage({ origin, onBack, onArchive, navigation }: AllSe
           <span className="mt-1 block text-xs text-text-lighter">{formatLocalDateTime(session.updatedAt)}</span>
         </button>)}
       </div>
-      <div className="border-t border-border px-4 py-2 text-xs text-text-muted">{filtered.length} 条{sessions.length >= 1000 ? " · 当前最多显示 1000 条" : ""}</div>
+      <div className="min-h-9 border-t border-border px-4 py-2 text-xs text-text-muted">
+        {(!loading || sessions.length > 0) && <>{filtered.length} 条{sessions.length >= 1000 ? " · 当前最多显示 1000 条" : ""}</>}
+      </div>
     </aside>
     <main className="flex min-w-0 flex-1 flex-col">
       <header className="flex min-h-16 items-center gap-3 border-b border-border px-6">
         <button type="button" onClick={onBack} className="rounded-lg p-2 text-text-muted hover:bg-card hover:text-text" aria-label="返回聊天"><ArrowLeft className="h-5 w-5" /></button>
-        <div className="min-w-0"><h2 className="truncate font-medium">{selected?.title || "选择会话"}</h2>
+        <div className="min-w-0"><h2 className="truncate font-medium">{selected?.title || (loading ? "会话详情" : "选择会话")}</h2>
           {selected && <p className="truncate text-xs text-text-muted">{categoryLabels[categoryOf(selected)]} · {selected.archived ? "已归档 · " : ""}{selected.status === "closed" ? "已关闭" : "进行中"} · {selected.id}</p>}</div>
         {selected && <button type="button" disabled={archivePending} onClick={() => void changeArchive()}
           className="ml-auto flex shrink-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-card disabled:opacity-50">
           {selected.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {archivePending ? "保存中…" : selected.archived ? "取消归档" : "归档"}</button>}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        {!selected && <p className="text-sm text-text-muted">从左侧选择会话查看消息。</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6" aria-busy={messagesLoading}>
+        {!selected && !loading && <p className="text-sm text-text-muted">从左侧选择会话查看消息。</p>}
         {selected && <div className="mx-auto max-w-3xl space-y-4">
-          {before && <button type="button" onClick={() => void loadOlder()} disabled={olderLoading} className="w-full rounded-lg border border-border px-3 py-2 text-sm text-text-muted hover:bg-card disabled:opacity-50">{olderLoading ? "正在读取…" : "加载更早消息"}</button>}
-          {messagesLoading && <p className="text-sm text-text-muted">正在读取消息…</p>}
-          {messageError && <p role="alert" className="text-sm text-danger">{messageError}</p>}
+          {!messagesLoading && before && <button type="button" onClick={() => void loadOlder()} disabled={olderLoading} className="w-full rounded-lg border border-border px-3 py-2 text-sm text-text-muted hover:bg-card disabled:opacity-50">{olderLoading ? "正在读取…" : "加载更早消息"}</button>}
+          {messagesLoading && <p data-page-loading="" className="text-sm text-text-muted">正在读取消息…</p>}
+          {!messagesLoading && messageError && <p role="alert" className="text-sm text-danger">{messageError}</p>}
           {!messagesLoading && !messageError && !messages.length && <p className="text-sm text-text-muted">该会话暂无消息。</p>}
-          {messages.map(message => <article key={message.id} className="rounded-xl border border-border bg-card/65 p-4">
+          {!messagesLoading && messages.map(message => <article key={message.id} className="rounded-xl border border-border bg-card/65 p-4">
             <div className="mb-2 flex items-center justify-between gap-2 text-xs text-text-muted"><span>{message.role === "user" ? "用户" : message.role === "assistant" ? "智能体" : message.role}</span><span>{message.timestamp}</span></div>
             <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.content || (message.toolCalls?.length ? `工具调用：${message.toolCalls.map(tool => tool.name).join("、")}` : "非文本消息")}</div>
           </article>)}
         </div>}
       </div>
     </main>
-  </motion.div>
+  </div>
 }

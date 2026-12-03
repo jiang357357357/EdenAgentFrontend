@@ -43,7 +43,6 @@ const EMPTY_QUESTIONS: PendingQuestion[] = []
 const IGNORE_HISTORY_BROWSING = () => {}
 
 export function ChatConversation({
-  sessions,
   activeSessionId,
   activeSession,
   currentUser,
@@ -65,18 +64,6 @@ export function ChatConversation({
   autoScrollReady = true,
   autoScrollEnabled,
   onAutoScrollChange,
-  backgroundPreference,
-  backgroundImageUrl,
-  backgroundReady,
-  backgroundUploading,
-  backgroundSaving,
-  appearanceSettingError,
-  onBackgroundChange,
-  onBackgroundImageSelect,
-  appearancePreference,
-  appearanceReady,
-  appearanceSaving,
-  onAppearanceChange,
   onLoadOlderMessages,
   onHistoryBrowsingChange = IGNORE_HISTORY_BROWSING,
   onSelectSession,
@@ -302,7 +289,7 @@ export function ChatConversation({
         className={`chat-main relative grid h-full min-h-0 min-w-0 flex-1 ${toolbarTarget ? 'grid-rows-[auto_minmax(0,1fr)_auto]' : 'grid-rows-[auto_auto_minmax(0,1fr)_auto]'} overflow-hidden`}
         style={{ backgroundColor: "var(--interface-panel-background)" }}
       >
-        <ChatConversationToolbar {...{activeSessionId,sessions,activeSession,assistant,assistantName,backgroundPreference,backgroundReady,backgroundUploading,backgroundSaving,appearanceSaving,appearanceSettingError,appearancePreference,appearanceReady,onBackgroundChange,onAppearanceChange,onBackgroundImageSelect,onAutoScrollChange,autoScrollEnabled,autoScrollReady}} />
+        <ChatConversationToolbar {...{activeSession,assistant,assistantName,onAutoScrollChange,autoScrollEnabled,autoScrollReady}} />
         {(          <>
             <div className="mx-auto max-h-[35vh] w-[95%] shrink-0 overflow-y-auto px-[1cqw]">
               <RuntimeNotices connection={connectionFeedback} runtimeError={runtimeError}
@@ -489,7 +476,7 @@ export function ChatConversation({
               <div className="mx-auto w-[95%]">
                 <ChatInput
                   sessionId={activeSessionId || undefined}
-                  onSend={onSendMessage}
+                  onSend={taskRunning && activeSessionId ? (text, attachments, voice) => onSendMessage(text, attachments, voice, "followUp") : onSendMessage}
                   onNewSession={onNewSession}
                   onOpenSettings={onOpenSettings}
                   onOpenMemo={onOpenMemo}
