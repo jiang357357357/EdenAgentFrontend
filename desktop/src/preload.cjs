@@ -1,12 +1,25 @@
-const { contextBridge, ipcRenderer } = require("electron")
+const { contextBridge, ipcRenderer, webFrame } = require("electron")
 
 function convertFileSrc(filePath) {
   return ipcRenderer.sendSync("eden-agent:convert-file-src", filePath)
 }
 
+function workbenchZoomPercent() {
+  return Math.round(webFrame.getZoomFactor() * 100)
+}
+
 contextBridge.exposeInMainWorld("edenAgentDesktop", {
   desktopControlWindow: true,
   customMainTitlebar: process.argv.includes("--eden-custom-main-titlebar"),
+  workbenchZoom: process.argv.includes("--eden-workbench-window") ? {
+    read: workbenchZoomPercent,
+    adjust(action) {
+      if (action !== "in" && action !== "out" && action !== "reset") throw new TypeError("Invalid workbench zoom action")
+      const percent = action === "reset" ? 100 : Math.max(60, Math.min(200, workbenchZoomPercent() + (action === "in" ? 10 : -10)))
+      webFrame.setZoomFactor(percent / 100)
+      return workbenchZoomPercent()
+    },
+  } : undefined,
   rendererReady() {
     ipcRenderer.send("eden-agent:renderer-ready")
   },
@@ -55,6 +68,11 @@ contextBridge.exposeInMainWorld("edenAgentDesktop", {
     const handler = () => callback()
     ipcRenderer.on("eden-agent-open-settings", handler)
     return () => ipcRenderer.removeListener("eden-agent-open-settings", handler)
+  },
+  onWorkbenchBrowser(callback) {
+    const handler = (_event, data) => callback(data)
+    ipcRenderer.on("eden-agent-workbench-browser", handler)
+    return () => ipcRenderer.removeListener("eden-agent-workbench-browser", handler)
   },
   onMainWindowVisibility(callback) {
     const handler = (_event, visible) => callback(visible === true)

@@ -35,13 +35,6 @@ export function ReplyLengthControls({ characters }: { characters: Character[] })
     }).catch(reason => { if (request === sequence.current) setError(`读取失败：${String(reason)}`) })
     return () => { sequence.current++ }
   }, [id, open, revision])
-  useEffect(() => {
-    if (!open) return
-    const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false) }
-    window.addEventListener("pointerdown", close); window.addEventListener("keydown", escape)
-    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", escape) }
-  }, [open])
   const change = async (next: Length) => {
     if (!id || !ready || busy) return
     const request = sequence.current
@@ -57,7 +50,7 @@ export function ReplyLengthControls({ characters }: { characters: Character[] })
       className={cn("flex h-8 w-8 items-center justify-center rounded-md transition-colors", open ? "bg-card text-accent shadow-sm" : "text-text-muted hover:bg-bg hover:text-text")}>
       <AlignLeft className="h-4 w-4" />
     </button>
-    {open && <ChatToolbarPopover anchor={root} label="回复长度" onClose={()=>setOpen(false)} className="z-50 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card p-4 text-text shadow-xl">
+    {open && <ChatToolbarPopover anchor={root} label="回复长度" onClose={()=>setOpen(false)} className="z-50 w-72 max-w-[calc(100vw-1rem)] p-4">
       <div className="mb-3 flex items-center justify-between"><span className="text-sm font-medium">回复长度</span><button type="button" onClick={() => setOpen(false)} aria-label="关闭回复长度设置" className="rounded p-1 text-text-muted hover:bg-bg"><X className="h-4 w-4" /></button></div>
       {characters.length > 1 ? <select aria-label="选择角色" value={id} onChange={event => setSelected(event.target.value)} className="mb-3 w-full rounded border border-border bg-card p-2 text-sm">{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <p className="mb-3 text-sm text-text-muted">{character?.name ?? "请先选择会话角色"}</p>}
       <div className="space-y-2" role="group" aria-label="回复长度选项">{choices.map(item => <button key={item.value} type="button" disabled={!ready || busy} aria-pressed={ready && length === item.value} onClick={() => void change(item.value)}

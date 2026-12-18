@@ -1,17 +1,22 @@
-import { memo, useMemo } from "react"
+import { memo, useContext, useMemo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkCjkFriendly from "remark-cjk-friendly/parseOnly"
 import { splitActionLines } from "../../../lib/message-actions"
 import { cn } from "../../../lib/utils"
+import { BrowserLinkContext } from "../../workbench/workbench-browser"
+import { ChatFileContext, ChatFileLink } from "./ChatFileLink"
+import { remarkChatFiles } from "./chat-file-paths"
 
 const remarkPlugins = [remarkGfm, remarkCjkFriendly]
-const MarkdownChunk = memo(function MarkdownChunk({ content, components }: { content: string; components: Components }) {
-  return <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>{content}</ReactMarkdown>
+const chatPlugins = [...remarkPlugins, remarkChatFiles]
+const MarkdownChunk = memo(function MarkdownChunk({ content, components, files }: { content: string; components: Components; files: boolean }) {
+  return <ReactMarkdown remarkPlugins={files ? chatPlugins : remarkPlugins} components={components}>{content}</ReactMarkdown>
 })
 
 export interface MarkdownBodyProps {
   content: string
+  workspaceLinks?: boolean
   imageClassName?: string
   paragraphClassName?: string
   separateActionLines?: boolean
@@ -21,12 +26,15 @@ export interface MarkdownBodyProps {
 
 function MarkdownBodyView({
   content,
+  workspaceLinks = false,
   imageClassName = "my-2 max-w-full rounded-lg border border-border object-contain",
   paragraphClassName,
   separateActionLines = false,
   actionParagraphClassName = "my-[1.2vh] italic text-text/60",
   resolveImage,
 }: MarkdownBodyProps) {
+  const openBrowserMenu = useContext(BrowserLinkContext)
+  const fileActions = useContext(ChatFileContext)
   // Component functions are element types. Recreating them on each delta
   // remounts every paragraph/image even when the chunk key stays unchanged.
   const components = useMemo<Components>(() => ({
@@ -35,11 +43,19 @@ function MarkdownBodyView({
           return image ? <img src={image} alt={alt} className={imageClassName} draggable={false} />
             : <span>{alt || "[图片]"}</span>
         },
-        a: ({ children, href }) => (
-          <a href={href} target="_blank" rel="noopener noreferrer">
+        a: ({ children, href, node }) => {
+          const path = node?.properties['data-eden-path']
+          if (typeof path === 'string') return <ChatFileLink path={path}>{children}</ChatFileLink>
+          return (
+          <a href={href} target="_blank" rel="noopener noreferrer" onContextMenu={event => {
+            if (!openBrowserMenu || !href || !/^https?:\/\//i.test(href)) return
+            event.preventDefault()
+            openBrowserMenu(href, event.clientX, event.clientY)
+          }}>
             {children}
           </a>
-        ),
+          )
+        },
         p: ({ children }) => <p className={cn("indent-[2em]", paragraphClassName)}>{children}</p>,
         em: ({ children }) => <em className="italic text-accent/85">{children}</em>,
         hr: () => (
@@ -52,14 +68,10 @@ function MarkdownBodyView({
           />
         ),
         table: ({ children }) => (
-          <div className="my-[1.6vh] w-full overflow-x-auto rounded-[1.1vh] border border-border">
-            <table className="m-0 w-full min-w-max border-collapse text-left text-[0.96em]">{children}</table>
+          <div className="markdown-table my-[1.6vh] w-full overflow-x-auto rounded-[1.1vh]">
+            <table className="w-full min-w-max text-left text-[0.96em]">{children}</table>
           </div>
         ),
-        th: ({ children }) => (
-          <th className="border-b border-border bg-bg/70 px-[1.1vh] py-[0.75vh] font-medium text-text">{children}</th>
-        ),
-        td: ({ children }) => <td className="border-t border-border px-[1.1vh] py-[0.75vh] align-top">{children}</td>,
         pre: ({ children }) => (
           <pre className="my-[1.6vh] max-w-full overflow-x-auto rounded-[1.1vh] !bg-code p-[1.5vh] font-mono text-[0.88em] leading-[1.55] !text-text [&>code]:rounded-none [&>code]:!bg-transparent [&>code]:p-0 [&>code]:text-inherit">
             {children}
@@ -75,8 +87,8 @@ function MarkdownBodyView({
             <code className={className}>{children}</code>
           )
         },
-  }), [imageClassName, paragraphClassName, resolveImage])
-  const renderMarkdown = (value: string, key?: string) => <MarkdownChunk key={key} content={value} components={components} />
+  }), [imageClassName, paragraphClassName, resolveImage, openBrowserMenu])
+  const renderMarkdown = (value: string, key?: string) => <MarkdownChunk key={key} content={value} components={components} files={workspaceLinks && !!fileActions} />
 
   if (!separateActionLines) return renderMarkdown(content)
 

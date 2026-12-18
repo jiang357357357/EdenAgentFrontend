@@ -1,8 +1,10 @@
 import { ModelMenuController } from "../../../../lib/model-menu-controller"
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { usePreferenceRevision } from "../../../../lib/use-preference-revision"
+import { subscribeModelBindings } from "../../../../lib/runtime-model-client"
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import {
-  getRuntimeModelConfig,
+  getModelMenuConfig,
   updateRuntimeModel,
   type RuntimeModelOption,
   type ModelSelectionTarget,
@@ -29,22 +31,44 @@ export function useChatSettingsMenus({
   const [permissionSubmitting, setPermissionSubmitting] = useState<PermissionMode | null>(null)
   const [permissionError, setPermissionError] = useState("")
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
-  const modelController = useMemo(() => new ModelMenuController({ load: getRuntimeModelConfig, save: updateRuntimeModel }, sessionId), [sessionId])
-  const { config: modelConfig, loading: modelLoading, submitting: modelSubmitting, error: modelError } =
+  const accountRevision = usePreferenceRevision()
+  const modelController = useMemo(() => new ModelMenuController({ load: getModelMenuConfig, save: updateRuntimeModel }, sessionId), [sessionId, accountRevision])
+  const { config, loading: modelLoading, submitting: modelSubmitting, error: modelError } =
     useSyncExternalStore(modelController.subscribe, modelController.snapshot, modelController.snapshot)
+  const modelConfig = isRunning && config ? { ...config, readOnly: true } : config
 
   const closeMenus = () => {
     setPermissionMenuOpen(false)
     setModelMenuOpen(false)
   }
 
-  const refreshModelConfig = () => modelController.refresh()
+  const refreshModelConfig = () => {
+    if (!modelLoading && (!isRunning || !config)) void modelController.refresh()
+  }
 
   useLayoutEffect(() => {
     modelController.activate()
+    const unsubscribe = subscribeModelBindings((id, next) => {
+      if (sessionId === id) modelController.bindingChanged(next)
+    })
+    return () => { unsubscribe(); modelController.deactivate() }
+  }, [modelController, sessionId])
+
+  useEffect(() => {
+    if (hideComposerFooter) return
+    if (!sessionId) { void modelController.refresh(); return }
+    // Allow the session activation effects to start their mandatory binding first.
+    const timer = window.setTimeout(() => {
+      const current = modelController.snapshot()
+      if (!current.config && !current.loading) void modelController.refresh()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [hideComposerFooter, modelController, sessionId])
+
+  useLayoutEffect(() => {
     setModelMenuOpen(false)
-    if (!hideComposerFooter) void modelController.refresh()
-    return () => modelController.deactivate()
+    const current = modelController.snapshot()
+    if (!hideComposerFooter && !isRunning && current.config?.readOnly) void modelController.refresh()
   }, [hideComposerFooter, isRunning, modelController])
 
   const openPermissionMenu = () => {
@@ -55,7 +79,7 @@ export function useChatSettingsMenus({
   const openModelMenu = () => {
     setModelMenuOpen(true)
     setPermissionMenuOpen(false)
-    if (!modelLoading) void refreshModelConfig()
+    refreshModelConfig()
   }
 
   const togglePermissionMenu = () => {
@@ -67,7 +91,7 @@ export function useChatSettingsMenus({
     const next = !modelMenuOpen
     setModelMenuOpen(next)
     setPermissionMenuOpen(false)
-    if (next && !modelLoading) void refreshModelConfig()
+    if (next) refreshModelConfig()
   }
 
   const selectPermissionMode = async (mode: PermissionMode) => {
@@ -88,7 +112,7 @@ export function useChatSettingsMenus({
   }
 
   const selectModel = async (option: RuntimeModelOption, target?: ModelSelectionTarget) => {
-    if (await modelController.select(option, target)) setModelMenuOpen(false)
+    if (!isRunning && await modelController.select(option, target)) setModelMenuOpen(false)
   }
 
   const activePermission = permissionOptions.find((option) => option.mode === permissionMode) ?? permissionOptions[0]

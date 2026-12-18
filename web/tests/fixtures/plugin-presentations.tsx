@@ -12,5 +12,6 @@ export function PluginPresentationsAcceptance(){
   ;(window as any).__openPresentationSession=workbench.openSession
   return <div style={{position:'fixed',inset:0}}><Workbench state={workbench.state} dispatch={workbench.dispatch} sidebar={null}
     sessionId={sessionId} running={false} onSelect={workbench.select} onNewChat={workbench.newChat} onOpenPlugin={workbench.openPlugin}
-    storageKey={workbench.storageKey} hydrated={workbench.ready} renderChat={tab=> <PluginUiSession sessionId={tab.sessionId}><Draft/></PluginUiSession>}/></div>
+    storageKey={workbench.storageKey} hydrated={workbench.ready}
+    renderConversation={conversation=> <PluginUiSession sessionId={conversation.sessionId}><Draft/></PluginUiSession>}/></div>
 }

@@ -19,8 +19,10 @@ import type { ReplyActionGroup } from "../../../lib/reply-action-groups"
 
 interface MessageBubbleProps {
   message: MessageData
+  readOnly?: boolean
   userAvatarUrl?: string
-  assistantName?: string
+  userName?: string
+  actorName?: string
   assistantInitial?: string
   assistantAvatarUrl?: string
   onPreviewImage?: (src: string, alt?: string) => void
@@ -49,8 +51,10 @@ interface MessageBubbleProps {
 
 export function MessageBubble({
   message,
+  readOnly = false,
   userAvatarUrl,
-  assistantName = "助手",
+  userName = "你",
+  actorName = "角色",
   assistantInitial = "助",
   assistantAvatarUrl,
   onPreviewImage,
@@ -77,7 +81,7 @@ export function MessageBubble({
   deleteDisabled,
 }: MessageBubbleProps) {
   const isUser = message.role === "user"
-  const messageAssistantName = message.speaker?.assistantName || message.speaker?.characterName || assistantName
+  const messageAssistantName = message.speaker?.actorName || message.speaker?.characterName || actorName
   const messageAssistantInitial = messageAssistantName.trim().slice(0, 1) || assistantInitial
   const messageAssistantAvatarUrl = message.speaker?.avatarUrl
     ? resolveCoreAssetUrl(message.speaker.avatarUrl)
@@ -89,6 +93,7 @@ export function MessageBubble({
 
   return (
     <div
+      data-workbench-message=""
       className={cn(
         "group flex w-full gap-[2.4vh] px-[1.6vh] md:px-0",
         groupPosition === "single" && "py-[2.5vh]",
@@ -125,7 +130,7 @@ export function MessageBubble({
         {showsMessageHeader ? (
           <div className="flex items-center gap-[0.8vh] px-[0.45vh]">
             <span className="text-[1.85vh] font-medium uppercase tracking-[0.05em] text-text-muted">
-              {isUser ? "你" : messageAssistantName}
+              {isUser ? userName : messageAssistantName}
             </span>
             <span className="text-[1.45vh] text-text-muted/50">{message.timestamp}</span>
             {isUser && message.deliveryState ? (
@@ -141,7 +146,7 @@ export function MessageBubble({
                   ? "发送中"
                   : message.deliveryState === "queued"
                     ? "已排队"
-                    : "发送失败"}
+                    : message.error?.title ?? "发送失败"}
               </span>
             ) : null}
             {!isUser && message.completionState === "provisional" ? (
@@ -202,7 +207,6 @@ export function MessageBubble({
                     state={segment.state}
                     title="运行过程"
                     cacheKey={`${message.id}:${segment.id}`}
-                    onTextReveal={onTextReveal}
                     error={message.error?.message}
                   />
                 )
@@ -214,7 +218,6 @@ export function MessageBubble({
                     content={segment.content}
                     state={segment.state}
                     cacheKey={`${message.id}:${segment.id}`}
-                    onTextReveal={onTextReveal}
                   />
                 )
               }
@@ -222,6 +225,7 @@ export function MessageBubble({
                 return <ToolCard
                   key={segment.id}
                   tool={segment.tool}
+                  readOnly={readOnly}
                   messageID={message.id}
                   turnID={message.runID}
                   subagentThreads={subagentThreads}
@@ -274,7 +278,6 @@ export function MessageBubble({
             state={message.runtimeTraceState}
             title="运行过程"
             cacheKey={`${message.id}:runtime`}
-            onTextReveal={onTextReveal}
             error={message.error?.message}
           />
         )}
@@ -285,7 +288,6 @@ export function MessageBubble({
             content={message.thinking}
             state={message.thinkingState}
             cacheKey={`${message.id}:thinking`}
-            onTextReveal={onTextReveal}
           />
         )}
 
@@ -296,6 +298,7 @@ export function MessageBubble({
           message.toolCalls.map((tool) => <ToolCard
             key={tool.id}
             tool={tool}
+            readOnly={readOnly}
             messageID={message.id}
             turnID={message.runID}
             subagentThreads={subagentThreads}
@@ -340,17 +343,17 @@ export function MessageBubble({
 
         {isUser && message.deliveryState === "failed" && message.error ? (
           <div role="alert" className="px-[0.45vh] text-[1.45vh] text-danger">
-            发送失败：{message.error.message || "未知错误"}
+            {message.error.message || message.error.title}
           </div>
         ) : null}
 
         {!isUser && message.error ? <MessageErrorCard error={message.error} /> : null}
 
-        {allowOrganizingReply && shouldShowOrganizingReply(message) && (
+        {!readOnly && allowOrganizingReply && shouldShowOrganizingReply(message) && (
           <div className="px-[0.45vh] text-[1.65vh] text-text-muted">正在组织回复...</div>
         )}
 
-        {!isUser && !message.isStreaming && !replyGroup?.pending && (groupPosition === "single" || groupPosition === "last") &&
+        {!readOnly && !isUser && !message.isStreaming && !replyGroup?.pending && (groupPosition === "single" || groupPosition === "last") &&
           <MessageFooter key={message.id} durationMs={replyGroup?.durationMs ?? message.replyDurationMs}
             text={replyGroup?.text ?? replyCopyText(message)} onReadText={onReadReplyText}
             copyAvailable={replyGroup?.copyAvailable} messageCount={replyGroup?.messageIDs.length}

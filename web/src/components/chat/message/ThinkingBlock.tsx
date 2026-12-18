@@ -81,7 +81,7 @@ function ThinkingBlockView({
                     : "border-accent/25 bg-card/95",
               )}
             >
-              <div className="chat-thinking-font prose max-w-none font-sans text-[1.48vh] leading-[1.58] text-text-muted">
+              <div data-workbench-text-scope="" className="chat-thinking-font prose max-w-none font-sans text-[1.48vh] leading-[1.58] text-text-muted">
                 <MarkdownContent content={visibleContent} separateActionLines />
               </div>
             </div>

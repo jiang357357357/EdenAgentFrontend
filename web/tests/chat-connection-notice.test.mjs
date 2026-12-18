@@ -52,7 +52,7 @@ const sessions = ['A', 'B'].map(label => ({ id: `session-${label}`, title: `会�
     { id: `${label}-assistant`, role: 'assistant', content: `PERSISTED_ASSISTANT_${label}`, timestamp: '10:01' },
   ] }))
 const props = { ...callbacks, sessions, isThinking: false, activePendingPermissions: [],
-  messagesScrollRef: { current: null }, messagesEndRef: { current: null }, autoScrollEnabled: true,
+  autoScrollEnabled: true,
   backgroundPreference: { opacity: 100, blur: 0, imageBlobId: null }, backgroundReady: true,
   backgroundUploading: false, backgroundSaving: false,
   appearancePreference: { baseTheme: 'night', backgroundMode: 'theme', accentTheme: 'mist', chatFontScale: 100, componentFontScale: 100 },
@@ -64,20 +64,25 @@ const headings = html => [...html.matchAll(/<h3\b[^>]*>(.*?)<\/h3>/gs)].map(matc
 test('first entry exposes the conversation toolbar before a session or preferences have loaded', () => {
   for (const ready of [false, true]) {
     const html = render(ChatPage, { ...props, sessions: [], activeSessionId: '',
-      backgroundReady: ready, appearanceReady: ready,
+      backgroundReady: ready, appearanceReady: ready, autoScrollReady: ready,
       connectionFeedback: { phase: 'idle', revision: 0, hasConnected: false } })
     const toolbar = html.match(/<header\b[^>]*aria-label="会话工具栏"[^>]*>(.*?)<\/header>/s)?.[1]
     assert.ok(toolbar, 'The empty conversation must retain its toolbar')
     const titlebar = html.match(/<header\b[^>]*class="workbench-titlebar[^"]*"[^>]*>(.*?)<\/header>/s)?.[1]
     const leftTools = titlebar?.split('<div class="workbench-titlebar-tools')[0]
     assert.match(leftTools, /aria-label="主题"[^>]*>.*?<span>主题<\/span><\/button>/s)
-    assert.match(html, /aria-label="编辑器标签 main"/)
+    assert.match(html, /role="tablist" aria-label="工作台标签"/)
     for (const label of ['调整回复长度', '关闭新消息自动滚动']) {
       assert.ok(toolbar.includes(`aria-label="${label}"`), `${label} remains accessible`)
     }
     assert.doesNotMatch(toolbar, /aria-label="(?:主题|调整角色位置)"/)
-    assert.match(html, /aria-label="角色"/)
+    const character = titlebar.match(/<div class="workbench-character-control"[^>]*>(.*?)<\/div>/s)?.[1]
+    assert.match(character, /aria-label="显示角色栏"[^>]*aria-pressed="false"/)
+    assert.match(character, /aria-label="角色"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/)
+    assert.doesNotMatch(titlebar, /aria-label="(?:切换角色栏|切换侧边工具|打开侧边扩展)"/)
     assert.equal(/<button\b[^>]*disabled=""[^>]*aria-label="主题"/.test(leftTools), !ready)
+    const scrollButton = toolbar.match(/<button\b[^>]*aria-label="关闭新消息自动滚动"[^>]*>/)[0]
+    assert.equal(scrollButton.includes('disabled=""'), !ready)
     assert.doesNotMatch(toolbar, /role="tab"/)
     assert.match(html, /想聊点什么？/)
     assert.match(html, /grid-rows-\[auto_auto_minmax\(0,1fr\)_auto\]/)
@@ -99,7 +104,7 @@ test('wallpaper preferences remain intact while empty and restored chats use a t
       const toolbar = html.match(/<header\b[^>]*aria-label="会话工具栏"[^>]*>(.*?)<\/header>/s)?.[1]
       assert.ok(toolbar)
       if (session) {
-        assert.match(html, /aria-label="编辑器标签 main"/)
+        assert.match(html, /role="tablist" aria-label="工作台标签"/)
         assert.doesNotMatch(toolbar, /role="tab"/)
         assert.doesNotMatch(toolbar, /新会话/)
         for (const message of session.messages) assert.ok(html.includes(message.content))

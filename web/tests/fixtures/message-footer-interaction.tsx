@@ -8,6 +8,10 @@ import { messageGroupPosition } from "../../src/lib/message-grouping"
 import type { MessageData } from "../../src/types"
 
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 30))
+async function waitForClose() {
+  for (let i = 0; i < 40 && document.querySelector("dialog[open]"); i++) await settle()
+  check(!document.querySelector("dialog[open]"), "Expected the confirmation to close")
+}
 function check(condition: unknown, message: string) { if (!condition) throw new Error(message) }
 function button(label: string, parent: ParentNode = document): HTMLButtonElement {
   const found = [...parent.querySelectorAll("button")].find(value => value.getAttribute("aria-label") === label || value.textContent?.trim() === label)
@@ -51,7 +55,7 @@ async function runMessageFooterTests() {
   let dialog = document.querySelector<HTMLDialogElement>("dialog")!
   check(dialog?.open && deleteCalls === 0, "Opening confirmation must not delete")
   check(dialog.contains(document.activeElement), "Confirmation must receive keyboard focus")
-  button("取消", dialog).click(); await settle()
+  button("取消", dialog).click(); await waitForClose()
   check(!document.querySelector("dialog") && deleteCalls === 0, "Cancel must keep the answer")
 
   deletion = new Promise<void>(resolve => { releaseDelete = resolve })
@@ -64,7 +68,7 @@ async function runMessageFooterTests() {
   const cancel = new Event("cancel", { cancelable: true })
   dialog.dispatchEvent(cancel)
   check(cancel.defaultPrevented, "Escape must not close a pending deletion")
-  releaseDelete(); await settle()
+  releaseDelete(); await waitForClose()
   check(!document.querySelector("dialog"), "Acknowledged deletion must close confirmation")
 
   failDelete = true
@@ -72,7 +76,7 @@ async function runMessageFooterTests() {
   dialog = document.querySelector<HTMLDialogElement>("dialog")!
   button("删除", dialog).click(); await settle()
   check(dialog.open && dialog.textContent?.includes("fixture deletion unavailable"), "Failed deletion must retain the card and its reason")
-  button("取消", dialog).click(); await settle()
+  button("取消", dialog).click(); await waitForClose()
 
   failCopy = true
   draw("copy-failure"); await settle()

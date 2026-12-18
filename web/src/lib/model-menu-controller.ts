@@ -24,6 +24,11 @@ export class ModelMenuController {
   snapshot = () => this.state
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   activate() { this.active = true }
+  bindingChanged(config: RuntimeModelConfig) {
+    if (!this.active || this.writing) return
+    this.revision++
+    this.update({ config, loading: false, error: null })
+  }
   deactivate() {
     this.active = false
     this.revision++

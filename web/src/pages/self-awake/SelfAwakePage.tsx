@@ -245,7 +245,7 @@ function resolveAction(run?: ApiSelfAwakeRun): ApiSelfAwakeAction | undefined {
 }
 
 function runAuthorName(run?: ApiSelfAwakeRun, fallback = "未知角色") {
-  return run?.author?.character_name || run?.author?.assistant_name || fallback
+  return run?.author?.character_name || run?.author?.actor_name || fallback
 }
 
 export function SelfAwakePage({ currentUser, onBack }: SelfAwakePageProps) {

@@ -31,11 +31,11 @@ export function QuestionDecisionOverlay({ fillWindow = false, ...actions }: Ques
 
   return <motion.div key={`question-backdrop-${actions.request.id}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
     exit={{ opacity: 0 }} transition={{ duration: 0.18 }}
-    className={cn('fixed inset-0 z-[90] flex items-center justify-center', fillWindow ? 'bg-card' : 'bg-scrim/65 p-4 backdrop-blur-[2px]')}>
+    className={cn('fixed inset-0 z-[90] flex items-center justify-center', fillWindow ? 'bg-card' : 'dialog-backdrop p-4')}>
     <motion.div ref={dialogRef} initial={{ opacity: 0, scale: 0.99 }} animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.99 }} transition={{ duration: 0.2 }}
       role="dialog" aria-modal="true" aria-labelledby={titleID} tabIndex={-1} onKeyDown={trapFocus}
-      className={cn('question-dialog', fillWindow && 'question-dialog-native')}>
+      className={cn('question-dialog', fillWindow ? 'question-dialog-native' : 'eden-decision')}>
       <span id={titleID} className="sr-only">问题确认，共 {actions.request.questions.length} 个问题</span>
       <QuestionForm key={actions.request.id} {...actions} modal />
     </motion.div>

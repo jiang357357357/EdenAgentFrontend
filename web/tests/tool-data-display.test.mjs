@@ -82,7 +82,7 @@ test('actual dialog panel uses the same field rendering for input, output and er
   const input = JSON.stringify({ content: 'input\n  second' })
   const output = JSON.stringify({ message: 'output\n  second' })
   const error = JSON.stringify({ error: 'failure\n  reason' })
-  const html = render(ChatDialogPanel, { assistantName: 'fixture', fontRatio: 1, onAdvance() {}, standaloneOverlay: false,
+  const html = render(ChatDialogPanel, { actorName: 'fixture', fontRatio: 1, onAdvance() {}, standaloneOverlay: false,
     currentOutput: { speaker: 'fixture', tool: { id: 'fixture', name: 'plugin_custom', status: 'error', input, output, error } } })
   assert.deepEqual(preTexts(html), ['input\n  second', input, 'output\n  second', output, 'failure\n  reason', error])
 })

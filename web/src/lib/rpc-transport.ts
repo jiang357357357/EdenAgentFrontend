@@ -518,15 +518,15 @@ function apiParticipants(value: unknown): SessionParticipant[] {
   return value.flatMap((rawParticipant): SessionParticipant[] => {
     const participant = jsonObject(rawParticipant)
     if (!participant) return []
-    const assistantID = optionalID(participant.assistantId ?? participant.assistantID)
-    if (assistantID === undefined) return []
+    const actorId = optionalID(participant.actorId)
+    if (actorId === undefined) return []
     const profile = jsonObject(participant.profile)
     const character = jsonObject(profile?.character)
     return [
       {
-        assistantID,
-        assistantName: optionalString(participant.assistantName) ?? "",
-        characterID: optionalID(participant.characterId ?? participant.characterID),
+        actorId,
+        actorName: optionalString(participant.actorName) ?? "",
+        characterID: optionalID(participant.characterId ?? participant.characterID ?? character?.id),
         characterName: optionalString(participant.characterName),
         signature: optionalString(participant.signature),
         avatarUrl: optionalString(participant.avatarUrl),
@@ -548,6 +548,8 @@ export function apiSession(session: import("@eden/api").SessionSummary): ApiSess
     archived: session.archived ?? false,
     pinned: session.pinned ?? false,
     pinUpdatedAt: session.pinUpdatedAt ?? 0,
+    projectId: session.projectId,
+    projectRevision: session.projectRevision,
     purpose: session.purpose,
     sourceChannel: session.sourceChannel,
     runtimeOrigin: session.runtimeOrigin,
@@ -555,7 +557,7 @@ export function apiSession(session: import("@eden/api").SessionSummary): ApiSess
     activeTurnID: session.activeTurnId,
     time: { created: Number(session.createdAt), updated: Number(session.updatedAt) },
     participants,
-    participantAssistantIDs: participants.map((participant) => participant.assistantID),
+    participantActorIds: participants.map((participant) => participant.actorId),
     ...(session.contextTokens == null ? {} : { contextTokens: Number(session.contextTokens) }),
     ...(session.tokenBreakdown == null ? {} : { tokenBreakdown: apiTokenBreakdown(session.tokenBreakdown) }),
   }
@@ -629,13 +631,13 @@ function optionalID(value: unknown): string | number | undefined {
 
 function apiSpeaker(value: unknown): (SessionParticipant & { turnIndex?: number; beatIndex?: number }) | undefined {
   const speaker = jsonObject(value)
-  const assistantID = optionalID(speaker?.assistantID)
-  if (!speaker || assistantID === undefined) return undefined
+  const actorId = optionalID(speaker?.actorId)
+  if (!speaker || actorId === undefined) return undefined
   const characterID = optionalID(speaker.characterID)
   const ttsConfigID = optionalNumber(speaker.ttsConfigID)
   return {
-    assistantID,
-    assistantName: optionalString(speaker.assistantName) ?? "",
+    actorId,
+    actorName: optionalString(speaker.actorName) ?? "",
     ...(characterID === undefined ? {} : { characterID }),
     ...(optionalString(speaker.characterName) ? { characterName: optionalString(speaker.characterName) } : {}),
     ...(optionalString(speaker.signature) ? { signature: optionalString(speaker.signature) } : {}),
@@ -662,12 +664,12 @@ function apiDirectorScene(value: unknown): CompanionDirectorScene | undefined {
 function apiDirectorExecution(value: unknown): CompanionDirectorExecution | undefined {
   const execution = jsonObject(value)
   if (!execution) return undefined
-  const leadAssistantID = optionalID(execution.leadAssistantID)
-  const toolOwnerAssistantID = optionalID(execution.toolOwnerAssistantID)
+  const leadActorId = optionalID(execution.leadActorId)
+  const toolOwnerActorId = optionalID(execution.toolOwnerActorId)
   return {
     mode: optionalString(execution.mode) ?? "",
-    ...(leadAssistantID === undefined ? {} : { leadAssistantID }),
-    ...(toolOwnerAssistantID === undefined ? {} : { toolOwnerAssistantID }),
+    ...(leadActorId === undefined ? {} : { leadActorId }),
+    ...(toolOwnerActorId === undefined ? {} : { toolOwnerActorId }),
     observationStrategy: optionalString(execution.observationStrategy) ?? "",
   }
 }
@@ -1137,7 +1139,7 @@ export function projectSessionEvent(event: SessionEvent, messageID?: string): Js
         sessionID,
         status,
         jobID: optionalString(value.jobId ?? value.jobID),
-        assistantID: optionalID(value.assistantId ?? value.assistantID),
+        actorId: optionalID(value.actorId),
         participant,
         error: optionalString(value.error),
         updatedAt: Number(event.createdAt),
@@ -1150,7 +1152,7 @@ export function projectSessionEvent(event: SessionEvent, messageID?: string): Js
         type: "session.error",
         properties: {
           sessionID,
-          error: { message: optionalString(value.error) ?? "助手切换失败" },
+          error: { message: optionalString(value.error) ?? "角色切换失败" },
         },
       },
     ]
@@ -1191,6 +1193,7 @@ export function projectSessionEvent(event: SessionEvent, messageID?: string): Js
         type: "session.error",
         properties: {
           sessionID,
+          ...(event.turnId ? { turnID: String(event.turnId) } : {}),
           error: { message: modelFailureMessage(String((event.payload as JsonObject).reason ?? "Turn failed")) },
         },
       },

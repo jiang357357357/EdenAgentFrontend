@@ -118,7 +118,7 @@ export function CharacterPage({
     DEFAULT_PET_CHARACTER_VIEWPORT,
   )
   const [combinedInputCollapsed, setCombinedInputCollapsed] = useState(false)
-  const displayName = assistant?.name || assistant?.character?.name || "默认助手"
+  const displayName = assistant?.name || assistant?.character?.name || "默认角色"
   const petBackgroundClass = surface === "character" || surface === "bubble" || surface === "icon" || petSettings.transparentWindow
     ? "!bg-transparent"
     : "bg-bg"
@@ -216,7 +216,7 @@ export function CharacterPage({
         inputContent={
           surface === "bubble" ? (
             <DesktopPetChatBubble
-              assistantName={displayName}
+              actorName={displayName}
               sessionId={activeSession?.id}
               sttConfigId={assistant?.character?.stt_config_id ?? (getStoredRuntimeOrigin() === "local" ? 0 : undefined)}
               ttsConfigId={activeReplyMessage?.speaker?.ttsConfigID ?? assistant?.character?.tts_config_id ?? (getStoredRuntimeOrigin() === "local" ? 0 : undefined)}
@@ -275,7 +275,7 @@ export function CharacterPage({
               outputThinking={activeReplyMessage?.thinking}
               outputTools={activeReplyMessage?.toolCalls}
               dialogSegments={dialogSegments}
-              assistantName={displayName}
+              actorName={displayName}
               onPreviewImage={(src, alt) => onPreviewImage(src, alt ?? "图片预览")}
               permissionMode={permissionMode}
               onPermissionModeChange={onPermissionModeChange}

@@ -9,14 +9,14 @@ interface DirectorPlanCardProps {
   participants: SessionParticipant[]
 }
 
-function participantFor(participants: SessionParticipant[], assistantID: number | string) {
-  return participants.find((participant) => String(participant.assistantID) === String(assistantID))
+function participantFor(participants: SessionParticipant[], actorId: number | string) {
+  return participants.find((participant) => String(participant.actorId) === String(actorId))
 }
 
-function participantName(participants: SessionParticipant[], assistantID?: number | string | null) {
-  if (assistantID === undefined || assistantID === null) return "未指定"
-  const participant = participantFor(participants, assistantID)
-  return participant?.assistantName || participant?.characterName || `助手 ${assistantID}`
+function participantName(participants: SessionParticipant[], actorId?: number | string | null) {
+  if (actorId === undefined || actorId === null) return "未指定"
+  const participant = participantFor(participants, actorId)
+  return participant?.actorName || participant?.characterName || `角色 ${actorId}`
 }
 
 const sceneLabels: Record<string, string> = {
@@ -30,7 +30,7 @@ const sceneLabels: Record<string, string> = {
 }
 
 const executionLabels: Record<string, string> = {
-  solo: "单助手",
+  solo: "单角色",
   lead_support: "主辅协作",
   ensemble: "多人互动",
 }
@@ -53,11 +53,11 @@ function statusText(run: CompanionDirectorRun) {
 }
 
 function fallbackDescription(diagnostic?: string | null) {
-  if (diagnostic === "director_output_truncated") return "导演输出被模型截断，已由主助手安全接续"
-  if (diagnostic === "director_output_empty") return "导演没有返回公开计划，已由主助手安全接续"
-  if (diagnostic === "director_output_invalid_json") return "导演计划格式无效，已由主助手安全接续"
-  if (diagnostic === "director_output_no_valid_beats") return "导演没有选出有效助手，已由主助手安全接续"
-  if (diagnostic === "director_request_failed") return "导演请求失败，已由主助手安全接续"
+  if (diagnostic === "director_output_truncated") return "导演输出被模型截断，已由主角色安全接续"
+  if (diagnostic === "director_output_empty") return "导演没有返回公开计划，已由主角色安全接续"
+  if (diagnostic === "director_output_invalid_json") return "导演计划格式无效，已由主角色安全接续"
+  if (diagnostic === "director_output_no_valid_beats") return "导演没有选出有效角色，已由主角色安全接续"
+  if (diagnostic === "director_request_failed") return "导演请求失败，已由主角色安全接续"
   return "导演不可用时的安全回退"
 }
 
@@ -74,7 +74,7 @@ export function DirectorPlanCard({ run, participants }: DirectorPlanCardProps) {
 
         {planning ? (
           <span className="min-w-0 flex-1 truncate text-[1.42vh] text-text-muted">
-            正在阅读 {run.participantCount ?? participants.length} 位在场助手与当前对话…
+            正在阅读 {run.participantCount ?? participants.length} 位在场角色与当前对话…
           </span>
         ) : (
           <span className="flex min-w-0 flex-1 items-center gap-[0.45vw] overflow-x-auto py-[0.15vh]">
@@ -89,13 +89,13 @@ export function DirectorPlanCard({ run, participants }: DirectorPlanCardProps) {
               </span>
             ) : null}
             {run.beats.map((beat, index) => {
-              const participant = participantFor(participants, beat.assistantID)
-              const name = participant?.assistantName || participant?.characterName || `助手 ${beat.assistantID}`
+              const participant = participantFor(participants, beat.actorId)
+              const name = participant?.actorName || participant?.characterName || `角色 ${beat.actorId}`
               const avatar = resolveCoreAssetUrl(participant?.avatarUrl)
               const active = run.activeBeatIndex === index
               const completed = run.completedBeatIndexes.includes(index)
               return (
-                <span key={`${String(beat.assistantID)}-${index}`} className="contents">
+                <span key={`${String(beat.actorId)}-${index}`} className="contents">
                   {index > 0 ? <span className="shrink-0 text-[1.35vh] text-text-muted/65">→</span> : null}
                   <span
                     className={cn(
@@ -137,20 +137,20 @@ export function DirectorPlanCard({ run, participants }: DirectorPlanCardProps) {
               <div className="min-w-0 truncate text-text-muted">
                 {run.execution ? (
                   <>
-                    <span>主助手</span>
+                    <span>主角色</span>
                     <span className="ml-[0.55vw] font-medium text-text">
-                      {participantName(participants, run.execution.leadAssistantID)}
+                      {participantName(participants, run.execution.leadActorId)}
                     </span>
                     <span className="mx-[0.45vw] text-border">·</span>
                     <span>{observationLabels[run.execution.observationStrategy] || run.execution.observationStrategy}</span>
                   </>
                 ) : null}
               </div>
-              {run.execution?.toolOwnerAssistantID !== undefined && run.execution.toolOwnerAssistantID !== null ? (
+              {run.execution?.toolOwnerActorId !== undefined && run.execution.toolOwnerActorId !== null ? (
                 <div className="col-span-2 text-text-muted">
                   副作用工具负责人
                   <span className="ml-[0.55vw] font-medium text-text">
-                    {participantName(participants, run.execution.toolOwnerAssistantID)}
+                    {participantName(participants, run.execution.toolOwnerActorId)}
                   </span>
                 </div>
               ) : null}
@@ -163,17 +163,17 @@ export function DirectorPlanCard({ run, participants }: DirectorPlanCardProps) {
                 : run.source === "model"
                 ? "根据角色与对话动态编排"
                 : run.source === "single"
-                  ? "单助手会话，无需额外选角"
+                  ? "单角色会话，无需额外选角"
                   : fallbackDescription(run.diagnostic)}
             </span>
             <span>{run.beats.length} 个节拍</span>
           </div>
           <div className="space-y-[0.55vh]">
             {run.beats.map((beat, index) => {
-              const participant = participantFor(participants, beat.assistantID)
-              const name = participant?.assistantName || participant?.characterName || `助手 ${beat.assistantID}`
+              const participant = participantFor(participants, beat.actorId)
+              const name = participant?.actorName || participant?.characterName || `角色 ${beat.actorId}`
               return (
-                <div key={`${String(beat.assistantID)}-detail-${index}`} className="grid grid-cols-[2.2vh_7vw_minmax(0,1fr)] items-start gap-[0.55vw] text-[1.35vh] leading-[1.55]">
+                <div key={`${String(beat.actorId)}-detail-${index}`} className="grid grid-cols-[2.2vh_7vw_minmax(0,1fr)] items-start gap-[0.55vw] text-[1.35vh] leading-[1.55]">
                   <span className="mt-[0.12vh] flex h-[2vh] w-[2vh] items-center justify-center rounded-full bg-bg text-[1.12vh] text-text-muted">
                     {index + 1}
                   </span>

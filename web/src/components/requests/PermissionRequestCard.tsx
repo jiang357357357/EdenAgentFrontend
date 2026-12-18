@@ -19,12 +19,33 @@ function stringify(value: unknown) {
   }
 }
 
+const skillActions = new Map([
+  ['create_skill', '创建技能'], ['update_skill', '更新技能'], ['create_tool', '创建工具'], ['update_tool', '更新工具'],
+  ['enable', '启用'], ['disable', '停用'], ['uninstall', '卸载'], ['test_tool', '复测工具'],
+])
+const scopeNames = new Map([['project', '当前项目'], ['session', '当前会话'], ['role', '当前角色'], ['channel', '当前渠道'], ['user', '当前用户']])
+
+function reviewSkill(request: PendingPermission) {
+  const local = request.permission.startsWith('shell.skill.')
+  if (!local && request.permission !== 'skill.write') return
+  const info = request.metadata ?? {}
+  const action = skillActions.get(String(info.action)) ?? (local ? '运行自建工具' : '保存技能')
+  const label = request.permission === 'shell.skill.author' ? action + '并运行测试' : action
+  const scope = scopeNames.get(String(info.scope))
+  const tools = Array.isArray(info.tools) ? info.tools : []
+  const files = Array.isArray(info.files) ? info.files : []
+  const details = [info.content, ...tools.map(item => [item.name, item.code, stringify(item.tests)].join('\n')),
+    ...files.map(file => [file.path, file.content].join('\n')), stringify(info.arguments)].filter(Boolean).join('\n\n')
+  return { label, scope, local, details }
+}
+
 export function PermissionRequestCard({ request, onReply, tone = 'default' }: PermissionRequestCardProps) {
   const titleId = useId();
   const [submitting, setSubmitting] = useState<'once' | 'always' | 'reject' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const desktop = request.permission === 'desktop.control';
-  const permissionLabel = desktop ? '操作本机桌面' : request.permission;
+  const review = useMemo(() => reviewSkill(request), [request])
+  const permissionLabel = desktop ? '操作本机桌面' : review?.label ?? request.permission;
   const canAlwaysAllow = !desktop && request.always.length > 0;
   const metadata = useMemo(() => {
     const entries = Object.entries(request.metadata ?? {});
@@ -40,7 +61,7 @@ export function PermissionRequestCard({ request, onReply, tone = 'default' }: Pe
     `权限: ${permissionLabel}`,
     `范围: ${patternSummary}`,
     !desktop && request.tool?.callID ? `工具调用: ${request.tool.callID}` : '',
-    desktop ? reason : metadata ? `参数:\n${metadata}` : '',
+    desktop ? reason : review ? review.scope : metadata ? `参数:\n${metadata}` : '',
     canAlwaysAllow ? `记住范围: ${request.always.join(', ')}` : '',
   ]
     .filter(Boolean)
@@ -65,7 +86,7 @@ export function PermissionRequestCard({ request, onReply, tone = 'default' }: Pe
       title={requestSummary}
       className={cn(
         noticeSurface({ tone: 'warning', variant: tone }),
-        'max-w-full overflow-hidden p-4',
+        'eden-permission max-w-full overflow-hidden p-4',
       )}
     >
       <div className="flex min-w-0 items-start gap-3">
@@ -84,10 +105,16 @@ export function PermissionRequestCard({ request, onReply, tone = 'default' }: Pe
           <div className={cn('mt-3 rounded-xl border px-3 py-3 text-xs', tone === 'overlay' ? 'border-highlight/10 bg-highlight/5 text-text' : 'border-border bg-bg text-text-muted')}>
             <div className="grid gap-2 sm:grid-cols-[5rem_minmax(0,1fr)]">
               <span>操作范围</span><span className="break-all font-mono text-current">{patternSummary}</span>
+              {review?.scope && <><span>适用范围</span><span>{review.scope}</span></>}
               {agentPath && <><span>执行智能体</span><span className="break-all font-mono text-current">{agentPath}</span></>}
               {targetPath && <><span>目标路径</span><span className="break-all font-mono text-current">{targetPath}</span></>}
               {reason && <><span>请求原因</span><span className="leading-relaxed text-current">{reason}</span></>}
             </div>
+            {review?.local && <p className="mt-2 text-warning">代码将以当前系统账号在本机运行，可访问文件和网络。</p>}
+            {review?.details && <details className="mt-2">
+              <summary className="cursor-pointer">{review.local ? '查看代码和参数' : '查看内容'}</summary>
+              <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all font-mono">{review.details}</pre>
+            </details>}
           </div>
 
           {error && (

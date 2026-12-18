@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode, type SetStateAction } from 'react'
-import { initialWorkbench, restoreWorkbench, type WorkbenchTab } from './workbench-state'
+import { legacyConversationDrafts, parseConversationDraft, type ConversationDraft } from './workbench-state'
+import type { WorkbenchCommand } from './WorkbenchDialogs'
 import type { JsonValue } from '@eden/api'
 
-type Entry = { dirty: boolean; save?: () => Promise<void>; saveLabel?: string; discard?: () => void }
+type Entry = { dirty: boolean; commands?: WorkbenchCommand[]; save?: () => Promise<void>; saveLabel?: string; discard?: () => void }
 export class DocumentLifecycle {
   private entries = new Map<string, Entry>()
+  private saves = new Map<string, Promise<void>>()
   private viewStates=new Map<string,Map<string,JsonValue>>()
   private listeners = new Set<() => void>()
   private revision = 0
@@ -20,11 +22,17 @@ export class DocumentLifecycle {
     return () => { const entry = this.entries.get(id); if (entry && entry.save === hooks.save) { if(entry.dirty)this.entries.set(id,{dirty:true});else this.entries.delete(id);this.publish() } }
   }
   async save(id: string) {
+    const pending = this.saves.get(id)
+    if (pending) return pending
     const entry = this.entry(id)
     if (!entry.save) throw new Error('当前页面没有注册保存操作。')
-    await entry.save()
-    this.dirty(id, false); this.notice = entry.saveLabel || '已保存'; this.publish()
+    const operation = Promise.resolve().then(entry.save).then(() => {
+      this.dirty(id, false); this.notice = entry.saveLabel || '已保存'; this.publish()
+    }).finally(() => this.saves.delete(id))
+    this.saves.set(id, operation)
+    return operation
   }
+  isSaving(id: string) { return this.saves.has(id) }
   discard(id: string) { this.entry(id).discard?.(); this.entries.delete(id); this.viewStates.delete(id); this.publish() }
   readViewState(id:string,key:string){return this.viewStates.get(id)?.get(key)??null}
   writeViewState(id:string,key:string,value:JsonValue){let states=this.viewStates.get(id);if(!states){states=new Map();this.viewStates.set(id,states)}states.set(key,value)}
@@ -37,11 +45,21 @@ export class DocumentLifecycle {
   }
   clearDraft(id: string) { this.writeDraft(id, '') }
   anyDirty() { return [...this.entries.values()].some(entry => entry.dirty) }
-  archived(): WorkbenchTab[] { try { return restoreWorkbench(localStorage.getItem(this.scope+':closed-drafts')).tabs } catch { return [] } }
-  remember(tab: WorkbenchTab) {
-    if(tab.kind!=='chat'||!this.readDraft(tab.id)) return
-    const tabs=[...this.archived().filter(item=>item.id!==tab.id),tab]
-    try { localStorage.setItem(this.scope+':closed-drafts',JSON.stringify({...initialWorkbench(),tabs})) }
+  archived(): ConversationDraft[] {
+    try {
+      const stored = JSON.parse(localStorage.getItem(this.scope+':closed-drafts') ?? 'null')
+      const drafts = Array.isArray(stored) ? stored.flatMap(item => parseConversationDraft(item) ?? []) : legacyConversationDrafts(stored?.tabs)
+      return drafts.filter(draft => Boolean(this.readDraft(draft.id)))
+    } catch { return [] }
+  }
+  remember(draft: ConversationDraft) {
+    this.rememberDrafts([draft])
+  }
+  rememberDrafts(drafts: ConversationDraft[]) {
+    const next = new Map(this.archived().map(draft => [draft.id, draft]))
+    for (const draft of drafts) if (this.readDraft(draft.id)) next.set(draft.id, draft)
+    if (!next.size) return
+    try { localStorage.setItem(this.scope+':closed-drafts',JSON.stringify([...next.values()])) }
     catch { throw new Error('本机草稿索引保存失败，请保留当前页面。') }
   }
 }
@@ -50,14 +68,14 @@ export function DocumentScope({ store, id, children }: { store: DocumentLifecycl
   return <Context.Provider value={{ store, id }}>{children}</Context.Provider>
 }
 export function useDocumentLifecycle() { return useContext(Context) }
-export function useDocumentRegistration({ dirty, save, discard, saveLabel }: { dirty: boolean; save?: () => Promise<void>; discard?: () => void; saveLabel?: string }) {
+export function useDocumentRegistration({ dirty, save, discard, saveLabel, commands }: { dirty: boolean; commands?: WorkbenchCommand[]; save?: () => Promise<void>; discard?: () => void; saveLabel?: string }) {
   const binding = useDocumentLifecycle(), latest = useRef({ save, discard })
   latest.current = { save, discard }
   const store = binding?.store, id = binding?.id
   useEffect(() => {
     if (!store || !id) return
-    return store.register(id, { ...(save ? { save: async () => { await latest.current.save?.() } } : {}), discard: () => latest.current.discard?.(), saveLabel })
-  }, [store, id, !!save, saveLabel])
+    return store.register(id, { commands, ...(save ? { save: async () => { await latest.current.save?.() } } : {}), discard: () => latest.current.discard?.(), saveLabel })
+  }, [store, id, !!save, saveLabel, commands])
   useEffect(() => { if (store && id) store.dirty(id, dirty) }, [store, id, dirty])
 }
 export function useDraftInput(fallback: string, setFallback: (value: SetStateAction<string>) => void, hasAttachments = false) {

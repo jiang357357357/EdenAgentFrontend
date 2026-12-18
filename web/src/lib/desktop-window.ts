@@ -394,6 +394,12 @@ export async function openDesktopWorkspaceDirectory(path: string) {
   return bridge.invoke<boolean>("open_workspace_directory", { path })
 }
 
+export async function showDesktopWorkspaceItem(root: string, path: string, type: 'file' | 'directory') {
+  const bridge = getDesktopBridge()
+  if (!bridge) throw new Error("请在 EDEN 桌面端使用系统文件管理器")
+  return bridge.invoke<boolean>("show_workspace_item", { root, path, type })
+}
+
 export async function getLocalRuntimeConfig() {
   const bridge = getDesktopBridge()
   if (!bridge) throw new Error("尘世配置仅可在 Eden Agent 桌面端使用。")
@@ -537,12 +543,15 @@ export async function getDesktopPetSettings() {
   }
 }
 
-export async function applyDesktopPetSettings(settings: PetSettings) {
-  const bridge = getDesktopBridge();
-  if (!bridge) return settings;
+// The desktop merges the patch with its latest settings and returns the normalized result.
+export async function saveDesktopPetChanges(settings: Partial<PetSettings>) {
+  return getDesktopBridge()?.invoke<PetSettings>('apply_pet_settings', { settings });
+}
 
+export async function applyDesktopPetSettings(settings: PetSettings) {
   try {
-    return { ...settings, ...(await bridge.invoke<Partial<PetSettings>>('apply_pet_settings', { settings })) };
+    const saved = await saveDesktopPetChanges(settings);
+    return saved ? { ...settings, ...saved } : settings;
   } catch {
     return settings;
   }

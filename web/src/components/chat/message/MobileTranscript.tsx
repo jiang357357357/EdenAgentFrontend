@@ -26,7 +26,7 @@ interface Message {
   outgoing: boolean
   turnId?: string
   sender?: string
-  assistantId?: string
+  actorId?: string
   characterId?: number
   senderAvatar?: string
   replyEvent?: string
@@ -43,7 +43,7 @@ interface Transcript {
   autoScroll: boolean
   theme: { base: string; accent: string; dark: boolean; colors: Record<string, string> }
   fontSize: number
-  assistantName?: string
+  actorName?: string
   avatar?: string
   profileAvatar?: string
   copiedReply?: string
@@ -56,7 +56,7 @@ function groupMember(message: Message): MessageGroupMember {
     id: message.id, role: message.outgoing ? "user" : "assistant",
     ...(message.turnId ? {runID: message.turnId} : {}),
     speaker: {
-      ...(message.assistantId ? {assistantID: message.assistantId} : {}),
+      ...(message.actorId ? {actorId: message.actorId} : {}),
       ...(message.characterId ? {characterID: message.characterId} : {}),
       ...(message.sender ? {characterName: message.sender} : {}),
     },
@@ -96,10 +96,10 @@ function ReplyActions({event, copied, disabled}: {event: string; copied: boolean
   </div>
 }
 
-const ChatRow = memo(function ChatRow({message, assistantName, avatar, profileAvatar, audio, copied, loading, group, pending}:
-  Pick<Transcript, "assistantName" | "avatar" | "profileAvatar" | "loading"> &
+const ChatRow = memo(function ChatRow({message, actorName, avatar, profileAvatar, audio, copied, loading, group, pending}:
+  Pick<Transcript, "actorName" | "avatar" | "profileAvatar" | "loading"> &
   {message: Message; audio: TranscriptAudio; copied: boolean; group: MessageGroupPosition; pending: boolean}) {
-  const name = message.outgoing ? "你" : message.sender || assistantName || "助手"
+  const name = message.outgoing ? "你" : message.sender || actorName || "角色"
   const parts = message.parts.length ? message.parts : [{type: "text", text: message.text}]
   const resolveImage = useCallback((source: string) => {
     if (!source) return undefined
@@ -208,7 +208,7 @@ function History(props: Transcript) {
     {props.hasOlder && <nav><a aria-disabled={props.loading} href={props.loading ? undefined : "/history"}>加载更早的消息</a></nav>}
     {!props.hasOlder && !props.messages.length && !props.loading && <nav>此会话暂无消息</nav>}
     {props.messages.map((message, index) => <ChatRow key={message.id} message={message}
-      assistantName={props.assistantName} avatar={props.avatar} profileAvatar={props.profileAvatar}
+      actorName={props.actorName} avatar={props.avatar} profileAvatar={props.profileAvatar}
       audio={audio} copied={Boolean(props.copiedReply && props.copiedReply === message.replyEvent)} loading={props.loading}
       group={messageGroupPosition(groupMembers, index)}
       pending={props.replyPending && index === props.messages.length - 1} />)}

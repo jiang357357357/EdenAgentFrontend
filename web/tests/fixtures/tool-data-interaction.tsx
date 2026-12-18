@@ -74,7 +74,7 @@ async function runToolDataTests() {
 
   let advances = 0
   flushSync(() => root.render(<div className="relative h-[700px]" style={{ containerType: 'size' }}>
-    <ChatDialogPanel assistantName="fixture" fontRatio={1} standaloneOverlay={false} onAdvance={() => { advances++ }}
+    <ChatDialogPanel actorName="fixture" fontRatio={1} standaloneOverlay={false} onAdvance={() => { advances++ }}
       currentOutput={{ speaker: 'fixture', tool: { ...makeTool('plugin_custom'), output: JSON.stringify(rows) } }} />
   </div>))
   summary("工具: plugin_custom", host).click()

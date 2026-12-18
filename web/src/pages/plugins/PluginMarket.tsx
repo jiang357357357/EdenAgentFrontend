@@ -1,3 +1,4 @@
+import { DangerButton } from '../../components/feedback/DangerButton'
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshCw, Trash2 } from 'lucide-react'
 import type { PluginPreviewInfo } from '@eden/api'
@@ -20,7 +21,8 @@ export function PluginMarket({ busy, run, onPreview, onChanged }: { busy:boolean
       {([['id','来源 ID'],['name','显示名称'],['url','HTTPS 索引 URL'],['keyID','可信密钥 ID']] as const).map(([key,label])=><label className="plugin-field" key={key}>{label}<input aria-label={label} value={form[key]} onChange={event=>setForm({...form,[key]:event.target.value})}/></label>)}</div>
       <button disabled={busy||Object.values(form).some(value=>!value.trim())} onClick={()=>void change(async()=>{await addPluginMarketSource(form);await refreshPluginMarketSource(form.id);setForm({id:'',name:'',url:'',keyID:''})})}>添加并验证来源</button>
       {sources.map(source=><div className="plugin-market-source" key={source.id}><div><b>{source.name}</b><p className="plugin-metadata">{source.url} · {source.keyID}</p>{source.lastError&&<p className="plugin-error">{source.lastError}</p>}</div>
-        <button disabled={busy} aria-label={`刷新来源 ${source.name}`} onClick={()=>void change(()=>refreshPluginMarketSource(source.id))}><RefreshCw size={15}/></button><button disabled={busy} aria-label={`移除来源 ${source.name}`} onClick={()=>void change(()=>removePluginMarketSource(source.id))}><Trash2 size={15}/></button></div>)}</details>
+        <button disabled={busy} aria-label={`刷新来源 ${source.name}`} onClick={()=>void change(()=>refreshPluginMarketSource(source.id))}><RefreshCw size={15}/></button><DangerButton disabled={busy} aria-label={`移除来源 ${source.name}`} heading="移除市场来源" action="确认移除"
+          message={`确定移除“${source.name}”吗？`} onConfirm={()=>change(()=>removePluginMarketSource(source.id))}><Trash2 size={15}/></DangerButton></div>)}</details>
     <PluginMarketKeys onChanged={async()=>{await refresh();await onChanged()}}/>
   </div>
 }

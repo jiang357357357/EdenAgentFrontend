@@ -20,7 +20,7 @@ test("selects the latest persisted director run while retaining history", () => 
             userMessageID: "msg-latest",
             source: "model",
             beats: [
-              { assistantID: 2, intent: "接话", speechAct: "react", addressTo: "user" },
+              { actorId: 2, intent: "接话", speechAct: "react", addressTo: "user" },
             ],
             status: "failed",
             completedBeatIndexes: [],

@@ -64,7 +64,7 @@ export function DesktopPetStage({
   const pendingDragPointRef = useRef<{ x: number; y: number } | null>(null)
   const dragFrameRef = useRef<number | null>(null)
   const character = assistant?.character
-  const displayName = assistant?.name || character?.name || "默认助手"
+  const displayName = assistant?.name || character?.name || "默认角色"
   const activeActionImage =
     activeCharacterAction?.imageUrl ||
     activeCharacterAction?.action?.static_image_url ||
@@ -276,11 +276,11 @@ export function DesktopPetStage({
             <div className="flex h-full w-full items-center justify-center px-[8%]">
               <div className="rounded-[3cqh] border border-highlight/20 bg-card/80 px-[6%] py-[4%] text-center text-text shadow-sm backdrop-blur">
                 <div className="font-serif text-[2.4cqh] text-text">
-                  {assistant ? "未配置立绘" : "未绑定默认助手"}
+                  {assistant ? "未配置立绘" : "未绑定默认角色"}
                 </div>
                 <p className="mt-[1.2cqh] text-[1.5cqh] leading-relaxed text-text-muted">
                   {assistantError ||
-                    (assistant ? "请在角色编辑里添加待机动作图片。" : "请在 Core 助手管理里设置默认助手。")}
+                    (assistant ? "请在角色编辑里添加待机动作图片。" : "请在 Web 设置中选择默认角色。")}
                 </p>
               </div>
             </div>

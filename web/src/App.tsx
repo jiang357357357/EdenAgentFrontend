@@ -4,8 +4,9 @@ import { useBackgroundPreference } from "./lib/use-background-preference"
 import { useAppearancePreference } from "./lib/use-appearance-preference"
 import { DesktopReminders } from "./components/notifications/DesktopReminders"
 import { DesktopControlBar } from "./components/desktop/DesktopControlBar"
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react"
+import { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import { X } from "lucide-react"
+import { PanelDialog } from "./components/feedback/PanelDialog"
 import { AnimatePresence, motion } from "motion/react"
 import { QuestionDecisionOverlay } from "./components/requests"
 import { setDesktopQuestionWindowVisible } from "./lib/desktop-window"
@@ -35,10 +36,13 @@ import { SharedWorkspacePage } from "./pages/shared-workspace/SharedWorkspacePag
 import type { SharedWorkspaceScope } from "./components/shared-workspace/use-shared-workspace"
 import { useSessionRuntime } from "./hooks/useSessionRuntime"
 import {
+  AUTH_PROFILE_CHANGED_EVENT,
+  AUTH_USER_STORAGE_KEY,
   clearAuth,
   fetchAssistant,
   fetchAssistants,
   fetchCurrentAssistant,
+  fetchUserProfile,
   getAuthMode,
   getErrorMessage,
   getStoredToken,
@@ -49,9 +53,12 @@ import {
   isStoredTokenExpired,
   loginWithCore,
   logoutWithCore,
+  mergeUserProfile,
+  preserveCachedUserProfile,
   saveAuth,
   verifyTokenWithCore,
   type ActiveCharacterAction,
+  type AuthUser,
   type CoreAssistant,
   type DevAccount,
 } from "./lib/auth"
@@ -75,16 +82,11 @@ import {
   saveRuntimeOrigin,
   clearRuntimeOrigin,
   type RuntimeOrigin,
-  LOCAL_ASSISTANT_ID,
+  LOCAL_CHARACTER_ID,
   RUNTIME_ORIGIN_STORAGE_KEY,
 } from "./lib/runtime-origin"
 import { getStoredLocalCharacter, localCharacterAssistant, saveStoredLocalCharacter } from "./lib/local-character"
 import type { CharacterConfigurationView, ConfigurationNavigation } from './lib/character-navigation'
-
-const screenTransition = {
-  duration: 0.28,
-  ease: [0.16, 1, 0.3, 1],
-} as const
 
 type AppPage =
   | "chat"
@@ -124,52 +126,7 @@ function initialPageFromLocation(): AppPage {
   return "chat"
 }
 
-function textLength(value?: string) {
-  return value?.length ?? 0
-}
-
-function messageScrollSignature(message: MessageData) {
-  const segmentSignature =
-    message.segments
-      ?.map((segment) => {
-        if (segment.type === "text" || segment.type === "runtimeTrace" || segment.type === "thinking") {
-          return `${segment.id}:${segment.type}:${segment.state ?? ""}:${segment.content.length}`
-        }
-        if (segment.type === "tool") {
-          return `${segment.id}:tool:${segment.tool.status}:${textLength(segment.tool.output)}:${textLength(segment.tool.error)}`
-        }
-        if (segment.type === "meta") {
-          return `${segment.id}:meta:${segment.part.type}:${textLength(segment.part.summary)}:${textLength(segment.part.detail)}`
-        }
-        return `${segment.id}:image:${segment.url}`
-      })
-      .join(",") ?? ""
-
-  const toolSignature =
-    message.toolCalls
-      ?.map((tool) => `${tool.id}:${tool.status}:${textLength(tool.output)}:${textLength(tool.error)}`)
-      .join(",") ?? ""
-  const metaSignature =
-    message.metaParts
-      ?.map((part) => `${part.id}:${part.type}:${textLength(part.summary)}:${textLength(part.detail)}`)
-      .join(",") ?? ""
-
-  return [
-    message.id,
-    message.role,
-    textLength(message.content),
-    textLength(message.runtimeTrace),
-    message.runtimeTraceState ?? "",
-    textLength(message.thinking),
-    message.thinkingState ?? "",
-    message.images?.join(",") ?? "",
-    message.files?.map((file) => `${file.url}:${file.mime}:${file.filename ?? ""}`).join(",") ?? "",
-    message.isStreaming ? "streaming" : "done",
-    segmentSignature,
-    toolSignature,
-    metaSignature,
-  ].join("|")
-}
+const STARTUP_ENTERED_ORIGIN_KEY = "agent.startup_entered_origin"
 
 export default function App() {
   const [authStatus, setAuthStatus] = useState<"checking" | "authenticated" | "unauthenticated">("checking")
@@ -196,14 +153,16 @@ export default function App() {
           ? "icon"
           : "combined"
   const isAuxiliaryWindow = isSettingsWindow || isQuestionWindow || isPetWindow
-  const [entranceFinished, setEntranceFinished] = useState(false)
+  const [enteredOrigin, setEnteredOrigin] = useState(() =>
+    isAuxiliaryWindow ? null : window.sessionStorage.getItem(STARTUP_ENTERED_ORIGIN_KEY),
+  )
+  const entranceFinished = runtimeOrigin !== null && enteredOrigin === runtimeOrigin
   const runtimeReady = authStatus === "authenticated" && (isAuxiliaryWindow || runtimeOrigin !== null)
   const { page: activePage, navigate: setActivePage, contentRef: pageContentRef, motion: pageMotion } = useApplicationPageNavigation<AppPage>(initialPage)
   const [configurationNavigation, setConfigurationNavigation] = useState<ConfigurationNavigation>()
   const [allSessionsRefresh, setAllSessionsRefresh] = useState(0)
   const [sharedWorkspaceScope, setSharedWorkspaceScope] = useState<SharedWorkspaceScope | null>(null)
   const [sharedWorkspaceRevision, setSharedWorkspaceRevision] = useState(0)
-  const [sidebarActivity, setSidebarActivity] = useState<"sessions" | "files">("sessions")
   const [assistantSwitcherMode, setAssistantSwitcherMode] = useState<"duty" | "session">("duty")
   const [modeContentVisible, setModeContentVisible] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -237,11 +196,6 @@ export default function App() {
     change: setAppearancePreference,
   } = useAppearancePreference(runtimeOrigin, runtimeReady, currentUser?.id)
   const [toolStatus, setToolStatus] = useState<ToolStatus | undefined>()
-  const messagesScrollRef = useRef<HTMLDivElement>(null)
-  const historyPrependInProgressRef = useRef(false)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const pendingSessionBottomRef = useRef("")
-  const lastScrollSessionRef = useRef("")
   const authProbeInFlightRef = useRef(false)
   const modeResizeTimerRef = useRef<number | undefined>(undefined)
   const modeSwitchTokenRef = useRef(0)
@@ -297,6 +251,7 @@ export default function App() {
     renameSession: renameRuntimeSession,
     setSessionArchived: setRuntimeSessionArchived,
     setSessionPinned: setRuntimeSessionPinned,
+    moveSessionToProject: moveRuntimeSessionToProject,
     draftParticipantIDs,
     dismissQuestion,
     followupSubagent,
@@ -361,6 +316,10 @@ export default function App() {
     const synchronizeRuntimeOrigin = () => {
       const nextOrigin = getStoredRuntimeOrigin()
       if (nextOrigin === runtimeOrigin) return
+      if (!isAuxiliaryWindow) {
+        window.sessionStorage.removeItem(STARTUP_ENTERED_ORIGIN_KEY)
+        setEnteredOrigin(null)
+      }
       resetRuntimeState()
       setRuntimeOriginState(nextOrigin)
       setAuthError(undefined)
@@ -372,19 +331,28 @@ export default function App() {
       setCurrentUser(null)
       setAuthStatus(getStoredToken() ? "checking" : "unauthenticated")
     }
+    const synchronizeUserProfile = () => {
+      if (getStoredRuntimeOrigin() !== "mon" || !getStoredToken()) return
+      const user = getStoredUser()
+      if (user) setCurrentUser(current => current?.id === user.id ? user : current)
+    }
     const handleStorage = (event: StorageEvent) => {
       if (event.key === "agent.auth_token" || event.key === null) synchronizeAccount()
       if (event.key === RUNTIME_ORIGIN_STORAGE_KEY || event.key === null) synchronizeRuntimeOrigin()
+      if (event.key === AUTH_USER_STORAGE_KEY) synchronizeUserProfile()
     }
     window.addEventListener("edenagent:account-changed", synchronizeAccount)
+    window.addEventListener(AUTH_PROFILE_CHANGED_EVENT, synchronizeUserProfile)
     window.addEventListener("storage", handleStorage)
     window.addEventListener("edenagent:runtime-origin-changed", synchronizeRuntimeOrigin)
+    synchronizeUserProfile()
     return () => {
       window.removeEventListener("edenagent:account-changed", synchronizeAccount)
+      window.removeEventListener(AUTH_PROFILE_CHANGED_EVENT, synchronizeUserProfile)
       window.removeEventListener("storage", handleStorage)
       window.removeEventListener("edenagent:runtime-origin-changed", synchronizeRuntimeOrigin)
     }
-  }, [runtimeOrigin])
+  }, [isAuxiliaryWindow, runtimeOrigin])
 
   function returnToLogin(message?: string) {
     clearAuth({ preserveRuntimeOrigin: true })
@@ -419,10 +387,8 @@ export default function App() {
     }
   }
 
-  // Auto-scroll to bottom when messages change
   const activeMessages = activeSession?.messages ?? []
-  const messageScrollKey = activeMessages.map(messageScrollSignature).join("\n")
-  const assistantDisplayName = currentAssistant?.name || currentAssistant?.character?.name || "助手"
+  const assistantDisplayName = currentAssistant?.name || currentAssistant?.character?.name || "角色"
   const lastUserMessageIndex = activeMessages.reduce(
     (lastIndex, message, index) => (message.role === "user" ? index : lastIndex),
     -1,
@@ -435,7 +401,7 @@ export default function App() {
     const speaker =
       message.role === "user"
         ? "你"
-        : message.speaker?.assistantName || message.speaker?.characterName || assistantDisplayName
+        : message.speaker?.actorName || message.speaker?.characterName || assistantDisplayName
     const segments: Array<{
       speaker: string
       text?: string
@@ -629,73 +595,35 @@ export default function App() {
   }, [runtimeOrigin])
 
   useEffect(() => {
+    let authEvent = 0
     const unsubscribe = window.edenAgentDesktop?.onAuthState?.((state) => {
+      const event = ++authEvent
       if (runtimeOrigin === "local") return
       if (state.type === "authenticated" && state.token && state.response?.user) {
-        saveAuth({
-          token: state.token,
-          user: state.response.user,
-          expiresAt: state.response.token_info?.expires_at,
-        })
-        setCurrentUser(state.response.user)
+        const { token, response } = state
+        const identity = response.user
+        const user = preserveCachedUserProfile(token, identity)
+        const publishUser = (nextUser: AuthUser) => {
+          saveAuth({ token, user: nextUser, expiresAt: response.token_info?.expires_at })
+          setCurrentUser(nextUser)
+        }
+        publishUser(user)
         setRuntimeOriginState(getStoredRuntimeOrigin())
         setAuthError(undefined)
         setAuthStatus("authenticated")
+        // The desktop notification may carry the Core token verification response, which omits the profile.
+        void fetchUserProfile(token).catch(() => null).then((profile) => {
+          if (authEvent !== event || getStoredToken() !== token || getStoredRuntimeOrigin() === "local" || profile?.id !== identity.id) return
+          publishUser(mergeUserProfile(user, profile))
+        })
         return
       }
       clearAuth({ preserveRuntimeOrigin: true })
       setCurrentUser(null)
       setAuthStatus("unauthenticated")
     })
-    return unsubscribe
+    return () => { authEvent += 1; unsubscribe?.() }
   }, [runtimeOrigin])
-
-  function scrollMessagesToBottom(behavior: ScrollBehavior = "smooth") {
-    messagesEndRef.current?.scrollIntoView({ behavior, block: "end" })
-  }
-
-  async function handleLoadOlderMessages() {
-    const element = messagesScrollRef.current
-    if (!element || historyPrependInProgressRef.current) return
-    const previousHeight = element.scrollHeight
-    const previousTop = element.scrollTop
-    historyPrependInProgressRef.current = true
-    try {
-      await loadOlderMessages()
-      window.requestAnimationFrame(() => {
-        const current = messagesScrollRef.current
-        if (current) current.scrollTop = previousTop + (current.scrollHeight - previousHeight)
-        historyPrependInProgressRef.current = false
-      })
-    } catch {
-      historyPrependInProgressRef.current = false
-    }
-  }
-
-  function handleAutoScrollChange(enabled: boolean) {
-    setAutoScrollEnabled(enabled)
-  }
-
-  useLayoutEffect(() => {
-    if (!activeSessionId) return
-    if (lastScrollSessionRef.current !== activeSessionId) {
-      lastScrollSessionRef.current = activeSessionId
-      pendingSessionBottomRef.current = activeSessionId
-    }
-    if (pendingSessionBottomRef.current !== activeSessionId) return
-    if (!activeMessages.length) return
-    const element = messagesScrollRef.current
-    if (element) element.scrollTop = element.scrollHeight
-    pendingSessionBottomRef.current = ""
-  }, [activeSessionId, messageScrollKey, activeMessages.length])
-
-  useEffect(() => {
-    if (!autoScrollEnabled || historyPrependInProgressRef.current) return
-    // Streaming updates arrive faster than a smooth scroll can finish. Starting a
-    // new animation for every delta makes the left identity column appear to move
-    // up and down, so live updates use one immediate bottom anchor instead.
-    scrollMessagesToBottom("auto")
-  }, [messageScrollKey, autoScrollEnabled])
 
   useEffect(() => {
     if (isSettingsWindow || isPetWindow || isQuestionWindow) return
@@ -758,7 +686,7 @@ export default function App() {
           returnToLogin("登录已失效，请重新登录。")
           return
         }
-        const message = getErrorMessage(error, "未找到当前助手或默认助手。")
+        const message = getErrorMessage(error, "未找到当前角色或默认角色。")
         console.warn("[Assistant] load current assistant failed", error)
         setCurrentAssistant(null)
         setAvailableAssistants([])
@@ -924,11 +852,16 @@ export default function App() {
   }
 
   const handleRuntimeOriginSelect = (origin: RuntimeOrigin) => {
-    if (runtimeOrigin === null) setEntranceFinished(false)
     saveRuntimeOrigin(origin)
     setRuntimeOriginState(origin)
     setAuthError(undefined)
     setAuthStatus(origin === "local" ? "authenticated" : "checking")
+  }
+
+  const handleEnterWorkbench = () => {
+    if (runtimeOrigin === null || authStatus !== "authenticated") return
+    window.sessionStorage.setItem(STARTUP_ENTERED_ORIGIN_KEY, runtimeOrigin)
+    setEnteredOrigin(runtimeOrigin)
   }
 
   const handleOpenConfiguration = () => {
@@ -952,7 +885,7 @@ export default function App() {
     const normalized = saveStoredLocalCharacter(character)
     setLocalCharacter(normalized)
     if (runtimeOrigin === "local" && activeSessionId) {
-      await updateSessionParticipants([LOCAL_ASSISTANT_ID])
+      await updateSessionParticipants([LOCAL_CHARACTER_ID])
     }
   }
 
@@ -978,7 +911,7 @@ export default function App() {
       await deleteRuntimeSession(sessionID)
     } catch (error) {
       console.error("[Runtime] delete session failed", error)
-      window.alert(getErrorMessage(error, "删除会话失败。"))
+      throw new Error(getErrorMessage(error, "删除会话失败。"))
     }
   }
 
@@ -991,20 +924,21 @@ export default function App() {
     }
   }
 
-  const conversationAssistantID = draftParticipantIDs[0] ?? activeSession?.participants?.[0]?.assistantID
+  const conversationCharacterId = draftParticipantIDs[0] ?? activeSession?.participants?.[0]?.characterID
   const conversationAssistant =
-    resolveConversationAssistant(currentAssistant, availableAssistants, conversationAssistantID) ??
+    (activeSession?.participants?.length && conversationCharacterId == null
+      ? null : resolveConversationAssistant(currentAssistant, availableAssistants, conversationCharacterId)) ??
     assistantFromParticipantSnapshot(activeSession?.participants?.[0])
 
   useEffect(() => {
-    if (authStatus !== "authenticated" || !conversationAssistantID) return
+    if (authStatus !== "authenticated" || !conversationCharacterId) return
     if (hasAssistantDetail(conversationAssistant)) return
     const token = getStoredToken()
-    const assistantId = Number(conversationAssistantID)
-    if (!token || !Number.isFinite(assistantId)) return
+    const characterId = Number(conversationCharacterId)
+    if (!token || !Number.isFinite(characterId)) return
 
     let cancelled = false
-    void fetchAssistant(token, assistantId)
+    void fetchAssistant(token, characterId)
       .then((assistant) => {
         if (cancelled) return
         setAvailableAssistants((items) => items.map((item) => (item.id === assistant.id ? assistant : item)))
@@ -1015,7 +949,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [authStatus, conversationAssistant, conversationAssistantID])
+  }, [authStatus, conversationAssistant, conversationCharacterId])
 
   const handleCompactSession = async (instructions?: string) => {
     await compactRuntimeSession(instructions)
@@ -1059,7 +993,7 @@ export default function App() {
   if (!isAuxiliaryWindow && !entranceFinished) {
     return <StartupEntrance origin={runtimeOrigin} authStatus={authStatus} isSubmitting={isAuthenticating}
       error={authError} userName={currentUser?.display_name || currentUser?.username}
-      onChooseOrigin={handleRuntimeOriginSelect} onContinue={() => setEntranceFinished(true)}
+      onChooseOrigin={handleRuntimeOriginSelect} onContinue={handleEnterWorkbench}
       onLogin={async (username, password) => {
         if (runtimeOrigin !== "mon") handleRuntimeOriginSelect("mon")
         await handleLogin(username, password)
@@ -1099,6 +1033,10 @@ export default function App() {
             origin={runtimeOrigin ?? "mon"}
             onArchive={setRuntimeSessionArchived}
             onBack={() => setActivePage("chat")}
+            onPreviewImage={(src, alt = "图片预览") => setPreviewImage({ src, alt })}
+            userAvatarUrl={currentUser?.avatar_url}
+            userName={currentUser?.display_name?.trim() || currentUser?.username}
+            assistants={availableAssistants}
             refreshRequest={allSessionsRefresh}
           />
         ) : pageId === "selfAwake" ? (
@@ -1137,7 +1075,7 @@ export default function App() {
             mode={assistantSwitcherMode}
             sessionLabel={chat?.title ?? (isSettingsWindow ? activeSession?.title : undefined)}
             sessionParticipantIDs={chat?.participantIDs ?? (isSettingsWindow
-              ? activeSession?.participants?.map((participant) => participant.assistantID) : undefined)}
+              ? activeSession?.participants?.map((participant) => participant.characterID) : undefined)}
             onParticipantsChanged={chat?.updateParticipants ?? (isSettingsWindow && activeSession ? updateSessionParticipants : undefined)}
             onAssistantChanged={(assistant) => {
               setCurrentAssistant(assistant)
@@ -1148,6 +1086,7 @@ export default function App() {
           />
         ) : pageId === "settings" ? (
           <SettingsPage
+            account={String(currentUser?.id ?? 'local')}
             sessions={sessions}
             activeSessionId={activeSessionId}
             assistant={conversationAssistant}
@@ -1241,17 +1180,16 @@ export default function App() {
             connectionFeedback={connectionFeedback}
             onDismissConnectionFeedback={dismissConnectionFeedback}
             onRetryConnectionSync={retryConnectionSync}
-            runtimeError={[...new Set([runtimeError, autoScrollError, backgroundError, appearanceError].filter(Boolean))].join("；") || undefined}
+            runtimeError={runtimeError}
+            preferenceError={[...new Set([autoScrollError, backgroundError, appearanceError].filter(Boolean))].join("；") || undefined}
             activePendingPermissions={allPendingPermissions}
             activePendingQuestions={allPendingQuestions}
             onQuestionReply={handleQuestionReply}
             onQuestionReject={handleQuestionReject}
             onOpenQuestionWindow={window.edenAgentDesktop ? () => setDesktopQuestionWindowVisible(true) : undefined}
-            messagesScrollRef={messagesScrollRef}
-            messagesEndRef={messagesEndRef}
             autoScrollEnabled={autoScrollEnabled}
             autoScrollReady={autoScrollReady}
-            onAutoScrollChange={handleAutoScrollChange}
+            onAutoScrollChange={setAutoScrollEnabled}
             backgroundPreference={backgroundPreference}
             backgroundImageUrl={backgroundImageUrl}
             backgroundReady={backgroundReady}
@@ -1264,7 +1202,7 @@ export default function App() {
             appearanceReady={appearanceReady}
             appearanceSaving={appearanceSaving}
             onAppearanceChange={setAppearancePreference}
-            onLoadOlderMessages={handleLoadOlderMessages}
+            onLoadOlderMessages={loadOlderMessages}
             onHistoryBrowsingChange={setHistoryBrowsing}
             onSelectSession={selectRuntimeSession}
             onDeleteSession={handleDeleteSession}
@@ -1273,6 +1211,7 @@ export default function App() {
             onRenameSession={handleRenameSession}
             onArchiveSession={setRuntimeSessionArchived}
             onPinSession={setRuntimeSessionPinned}
+            onMoveSessionToProject={moveRuntimeSessionToProject}
             onNewSession={handleNewSession}
             onSendMessage={handleSendMessage}
             onCompact={handleCompactSession}
@@ -1311,51 +1250,20 @@ export default function App() {
               setActivePage("connectors")
             }}
             onOpenConfiguration={openLocalConfiguration}
-            sidebarActivity={sidebarActivity}
             onOpenCharacterConfiguration={handleOpenCharacterConfiguration}
-            onSidebarActivityChange={setSidebarActivity}
             onOpenSharedWorkspace={scope => {
               setSharedWorkspaceScope(scope)
-              setSidebarActivity("files")
               setActivePage("shared-workspace")
             }}
           />
         )}
       </motion.div>
-      <AnimatePresence>
-        {previewImage && (
-          <motion.div
-            key="image-preview"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={screenTransition}
-            className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim/86 p-[4vw] backdrop-blur-lg"
-            onClick={() => setPreviewImage(undefined)}
-          >
-            <button
-              onClick={() => setPreviewImage(undefined)}
-              className="absolute right-4 top-4 rounded-full border border-highlight/15 bg-highlight/10 p-2 text-text transition-colors hover:bg-highlight/20"
-              aria-label="关闭图片预览"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <motion.img
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={screenTransition}
-              src={previewImage.src}
-              alt={previewImage.alt}
-              className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
-              onClick={(event) => event.stopPropagation()}
-              draggable={false}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-      </AnimatePresence>
+      {previewImage && <PanelDialog title="图片预览" className="image-preview" layout="custom" onClose={() => setPreviewImage(undefined)}>
+        <button type="button" className="preview-close" aria-label="关闭图片预览" onClick={() => setPreviewImage(undefined)}>
+          <X size={18} />
+        </button>
+        <img src={previewImage.src} alt={previewImage.alt} draggable={false} />
+      </PanelDialog>}
     </PluginUiProvider>
   )
 }

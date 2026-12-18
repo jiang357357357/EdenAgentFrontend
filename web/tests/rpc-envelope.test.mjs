@@ -12,7 +12,7 @@ class Socket extends EventTarget {
   constructor() { super(); queueMicrotask(() => this.dispatchEvent(new Event('open'))) }
   send(raw) {
     const request = JSON.parse(raw)
-    const body = request.method === 'initialize' ? { result: { protocolVersion: 2, serverName: 'fixture', serverVersion: '2',
+    const body = request.method === 'initialize' ? { result: { protocolVersion: 3, serverName: 'fixture', serverVersion: '2',
       agentCoreVersion: 'pi', runtimeOrigin: 'local', capabilities: [] }, error: null } : reply
     queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ jsonrpc: '2.0', id: request.id, ...body }) })))
   }

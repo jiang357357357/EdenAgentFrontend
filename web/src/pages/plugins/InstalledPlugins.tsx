@@ -1,3 +1,4 @@
+import { DangerButton } from '../../components/feedback/DangerButton'
 import { useEffect, useId, useState } from 'react'
 import { ArrowLeft, Package, Search, Trash2 } from 'lucide-react'
 import { enablePlugin, setPluginPermissions, uninstallPlugin, type Plugin } from '../../lib/agent-client'
@@ -13,7 +14,9 @@ function PluginDetails({plugin,busy,run,onChanged,onBack,active}:{plugin:Plugin;
     <button className="plugin-detail-back" onClick={onBack}><ArrowLeft size={16}/>返回插件列表</button>
     <div className="plugin-view-heading"><div><h2>{plugin.name}</h2><p className="plugin-metadata">{plugin.id} · {plugin.version}</p></div><span className="plugin-status" data-enabled={plugin.enabled}>{plugin.enabled?'已启用':'已停用'}</span></div>
     <p className="plugin-detail-description">{plugin.description}</p><div className="plugin-detail-actions"><button className="plugin-primary-action" disabled={busy} onClick={()=>void run(()=>enablePlugin(plugin.id,!plugin.enabled))}>{plugin.enabled?'停用':'启用'}</button>
-      <button className="plugin-uninstall" disabled={busy} onClick={()=>void run(()=>uninstallPlugin(plugin.id))}><Trash2 size={15}/>卸载</button></div></header>
+      <DangerButton className="plugin-uninstall" disabled={busy || !active} heading="卸载插件" action="确认卸载"
+        message={`确定卸载“${plugin.name}”吗？插件提供的组件将不可用。`}
+        onConfirm={()=>run(()=>uninstallPlugin(plugin.id))}><Trash2 size={15}/>卸载</DangerButton></div></header>
     <nav className="plugin-detail-tabs" role="tablist" aria-label="插件详情分类">{detailTabs.map(([key,label])=><button type="button" key={key} id={`${id}-${key}`} role="tab" aria-selected={tab===key} aria-controls={`${id}-panel`} onClick={()=>setTab(key)}>{label}{key==='permissions'&&plugin.permissions.length>0?` (${plugin.permissions.length})`:''}</button>)}</nav>
     <div className="plugin-detail-content surface-scrollbars" id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
       {tab==='overview'&&<><h3>插件信息</h3><dl className="plugin-info"><dt>来源</dt><dd>{plugin.sourceType==='local'?'本地安装':plugin.sourceType==='marketplace'?'插件市场':plugin.sourceType}</dd><dt>签名</dt><dd title={plugin.trustState}>{plugin.trustState.startsWith('verified:')?'已验证签名':'未验证签名'}</dd><dt>组件</dt><dd>{plugin.components.length} 个</dd></dl>

@@ -64,6 +64,7 @@ import { applyTurnTiming, isTurnTimingEvent } from "./turn-timing"
 import { pruneSessionHistories } from "./session-history-cache"
 import { sessionArchiveEvent, sessionArchiveState } from "./session-archive-state"
 import { sessionPinEvent, sessionPinState } from "./session-pin-state"
+import { sessionProjectEvent, sessionProjectState } from "./session-project-state"
 
 interface LocalUserMessageAction {
   type: "localUserMessage"
@@ -184,6 +185,7 @@ function upsertSession(state: RuntimeState, info: ApiSession): RuntimeSession {
         ...existing,
         ...sessionArchiveState(existing, info.archived, info.time.updated),
         ...sessionPinState(existing, info.pinned, info.pinUpdatedAt ?? 0),
+        ...sessionProjectState(existing, info),
         status: reconcileRuntimeSessionStatus(existing.status, info.runtimeStatus),
         activeTurnID: info.activeTurnID === undefined ? existing.activeTurnID : info.activeTurnID ?? undefined,
         title: info.title || existing.title || "新会话",
@@ -202,6 +204,7 @@ function upsertSession(state: RuntimeState, info: ApiSession): RuntimeSession {
         id: info.id,
         ...sessionArchiveState(undefined, info.archived, info.time.updated),
         ...sessionPinState(undefined, info.pinned, info.pinUpdatedAt ?? 0),
+        ...sessionProjectState(undefined, info),
         title: info.title || "新会话",
         contextTokens: info.contextTokens,
         tokenBreakdown: info.tokenBreakdown,
@@ -595,6 +598,11 @@ function userMessageSignature(message: RuntimeMessage) {
 function removeMessage(session: RuntimeSession, messageID: string) {
   delete session.messages[messageID]
   session.messageOrder = session.messageOrder.filter((id) => id !== messageID)
+}
+
+function markTurnInputFailed(message: RuntimeMessage, error: string) {
+  message.deliveryState = "failed"
+  message.error = { name: "TurnExecutionError", message: error }
 }
 
 function reconcileOptimisticUsers(session: RuntimeSession) {
@@ -1172,6 +1180,7 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
       session.updatedAt = message.createdAt
       sortSessionsByActivity(next)
       session.error = undefined
+      delete session.errorTurnID
       if (!action.followUp) {
         session.status = "busy"
         const participantCount = session.participants?.length ?? 0
@@ -1196,6 +1205,9 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
         message.deliveryState = "queued"
         message.turnID = action.turnID
         if (session && action.turnID && !isSteerMessage(action.messageID)) reconcileOptimisticUsers(session)
+        if (session?.messages[message.id] === message && action.turnID && session.errorTurnID === action.turnID && session.error) {
+          markTurnInputFailed(message, session.error)
+        }
       }
       return next
     }
@@ -1261,6 +1273,12 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
         upsertSession(next, event.properties.info)
         return next
       }
+      const project = sessionProjectEvent(event)
+      if (project) {
+        const session = next.sessions[project.sessionID] ? ensureSession(next, project.sessionID) : undefined
+        if (session) Object.assign(session, sessionProjectState(session, project))
+        return next
+      }
       const archive = sessionArchiveEvent(event)
       if (archive) {
         const session = next.sessions[archive.sessionID] ? ensureSession(next, archive.sessionID) : undefined
@@ -1308,7 +1326,7 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
         session.assistantHandoff = {
           status: event.properties.status,
           jobID: event.properties.jobID,
-          assistantID: event.properties.assistantID,
+          actorId: event.properties.actorId,
           participant: event.properties.participant,
           error: event.properties.error,
           updatedAt: event.properties.updatedAt,
@@ -1474,6 +1492,15 @@ function reduceRuntimeState(state: RuntimeState, action: RuntimeAction): Runtime
         const session = ensureSession(next, event.properties.sessionID)
         session.error =
           event.properties.error?.data?.message ?? event.properties.error?.message ?? event.properties.error?.name
+        const turnID = event.properties.turnID
+        if (turnID && session.error) {
+          session.errorTurnID = turnID
+          const messageID = session.messageOrder.find(id => {
+            const message = session.messages[id]
+            return message?.localOnly && message.role === "user" && message.turnID === turnID && !isSteerMessage(id)
+          })
+          if (messageID) markTurnInputFailed(ensureMessage(session, { id: messageID, role: "user", sessionID: session.id }), session.error)
+        } else delete session.errorTurnID
         return next
       }
       if (isPermissionAskedEvent(event)) {
@@ -1512,6 +1539,7 @@ function isRuntimeStateEvent(event: ApiEvent): boolean {
     isSessionTitleUpdatedEvent(event) ||
     sessionArchiveEvent(event) !== undefined ||
     sessionPinEvent(event) !== undefined ||
+    sessionProjectEvent(event) !== undefined ||
     isSessionParticipantsUpdatedEvent(event) ||
     isSessionAssistantHandoffEvent(event) ||
     isMessageUpdatedEvent(event) ||

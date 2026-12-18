@@ -16,6 +16,7 @@ import { VoiceConversationPanel } from "./VoiceConversationPanel"
 import { voiceCallCaptions, type VoiceCallPlayback } from "./voice-call-captions"
 import { useChatAttachments } from "./hooks/useChatAttachments"
 import { useRealtimeVoiceInput } from "./hooks/useRealtimeVoiceInput"
+import { useVoiceCallView } from "./hooks/useVoiceCallView"
 import { useWorkbenchPhone, type PhoneState } from "../../workbench/workbench-phone"
 import { useChatSettingsMenus } from "./hooks/useChatSettingsMenus"
 import { useSlashCommandMenu } from "./hooks/useSlashCommandMenu"
@@ -33,7 +34,7 @@ interface ChatInputProps {
   outputThinking?: string
   outputTools?: ToolCall[]
   dialogSegments?: DialogSegment[]
-  assistantName?: string
+  actorName?: string
   onPreviewImage?: (src: string, alt?: string) => void
   overlayCompact?: boolean
   hideOverlayActions?: boolean
@@ -78,7 +79,7 @@ export function ChatInput({
   outputThinking,
   outputTools = [],
   dialogSegments,
-  assistantName = "助手",
+  actorName = "角色",
   onPreviewImage,
   overlayCompact = false,
   hideOverlayActions = false,
@@ -183,38 +184,64 @@ export function ChatInput({
   })
   const outputToolsKey = outputTools.map((tool) => `${tool.id}:${tool.status}:${tool.duration ?? ""}`).join("|")
   const fallbackOutputSegments: DialogSegment[] = [
-    ...(outputThinking ? [{ speaker: assistantName, thinking: outputThinking }] : []),
+    ...(outputThinking ? [{ speaker: actorName, thinking: outputThinking }] : []),
     ...outputTools.map((tool) => ({
-      speaker: assistantName,
+      speaker: actorName,
       tool,
     })),
     ...outputContent
       .split(/\n{2,}/)
       .map((text) => text.trim())
       .filter(Boolean)
-      .map((text) => ({ speaker: assistantName, text })),
+      .map((text) => ({ speaker: actorName, text })),
   ]
   const outputSegments = dialogSegments?.length ? dialogSegments : fallbackOutputSegments
   const [outputIndex, setOutputIndex] = useState(0)
   const [overlayMode, setOverlayMode] = useState<"input" | "dialog">("input")
   const [callMinimized, setCallMinimized] = useState(false)
+  const callView = useVoiceCallView(callAssistant)
+  const [endedCall, setEndedCall] = useState<string | null>(null)
+  useEffect(() => { setEndedCall(null) }, [sessionId, voiceInputEnabled])
   const hasDialog = overlay && (outputActive || outputSegments.length > 0)
   const isDialogMode = overlay && overlayMode === "dialog" && hasDialog
   const currentOutput = outputSegments[Math.min(outputIndex, Math.max(outputSegments.length - 1, 0))]
   const overlayFontRatio = Math.max(70, Math.min(140, overlayFontScale)) / 100
   const hasCallDetails = !overlay && voiceInputEnabled && (halfDuplexActive || voiceBusy || Boolean(voiceError))
   const liveTranscript = voiceStatus === "recording" || voiceStatus === "transcribing" || halfDuplexWaiting ? voiceTranscript : ""
-  const captions = useMemo(() => voiceCallCaptions(voiceMessages ?? [], assistantName, callGreeting, liveTranscript, voicePlayback),
-    [voiceMessages, assistantName, callGreeting, liveTranscript, voicePlayback])
+  const captions = useMemo(() => voiceCallCaptions(voiceMessages ?? [], actorName, callGreeting, liveTranscript, voicePlayback),
+    [voiceMessages, actorName, callGreeting, liveTranscript, voicePlayback])
   const phoneState: PhoneState = voiceError ? "failed" : callPhase === "dialing" ? "dialing" : hasCallDetails ? "connected" : "idle"
   const dialUnavailable = !voiceInputEnabled ? "请在设置中开启语音输入" : disabled || halfDuplexOutputActive ? "请等当前回复结束"
     : !sessionId && !onPrepareDraftVoiceCall ? "请先打开一个会话"
     : sessionId && typeof sttConfigId !== "number" ? "当前角色尚未配置语音识别" : ""
-  const openVoicePanel = () => {
+  const dial = () => {
+    if (dialUnavailable) return
+    callView.resetFailure()
+    setEndedCall(null)
     setCallMinimized(false)
-    if (!hasCallDetails) void toggleVoiceInput()
+    void toggleVoiceInput()
   }
-  useWorkbenchPhone(phoneState, hasCallDetails ? "" : dialUnavailable, openVoicePanel)
+  const openVoicePanel = () => {
+    if (hasCallDetails) setCallMinimized(false)
+    else dial()
+  }
+  const leaveVoicePanel = () => {
+    if (endedCall !== null) setEndedCall(null)
+    else if (voiceError) void cancelVoiceInput()
+    else setCallMinimized(true)
+  }
+  const hangUp = () => {
+    if (callPhase === 'connected' || callPhase === 'opening') setEndedCall(voiceElapsedLabel)
+    void cancelVoiceInput()
+  }
+  useWorkbenchPhone(phoneState, hasCallDetails ? "" : dialUnavailable, openVoicePanel,
+    callMinimized && hasCallDetails && !voiceError ? {
+      elapsed: callPhase === 'dialing' ? '呼叫中' : voiceElapsedLabel,
+      muted: halfDuplexPaused,
+      muteDisabled: !halfDuplexActive || voiceStatus === 'transcribing',
+      toggleMute: halfDuplexPaused ? resumeVoiceSession : pauseVoiceSession,
+      hangUp: cancelVoiceInput,
+    } : undefined)
   const canSend = Boolean(input.trim() || attachments.length > 0)
     && !voiceBusy && !halfDuplexActive
     && !(disabled && attachments.length > 0)
@@ -266,7 +293,7 @@ export function ChatInput({
 
     setOutputIndex(Math.max(outputSegments.length - 1, 0))
     if (overlay && (outputActive || nextCount > previousCount)) setOverlayMode("dialog")
-  }, [assistantName, outputActive, outputContent, outputThinking, outputToolsKey, outputSegments.length])
+  }, [actorName, outputActive, outputContent, outputThinking, outputToolsKey, outputSegments.length])
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -330,19 +357,23 @@ export function ChatInput({
       )}
       style={overlay ? { height: standaloneOverlay ? "100%" : `${overlayHeight ?? (overlayCompact ? 20 : 40)}vh` } : undefined}
     >
-      {hasCallDetails && !callMinimized && (
+      {(hasCallDetails || endedCall !== null && !overlay && voiceInputEnabled) && !callMinimized && (
         <VoiceConversationPanel
-          assistantName={assistantName}
+          actorName={actorName}
           assistant={callAssistant}
+          view={callView}
           callPhase={callPhase}
-          elapsedLabel={voiceElapsedLabel}
+          elapsedLabel={endedCall ?? voiceElapsedLabel}
+          ended={endedCall !== null}
           error={voiceError}
           outputActive={halfDuplexOutputActive}
           replyPlaying={Boolean(voicePlayback)}
           captions={captions}
           level={voiceLevel}
-          onHangUp={cancelVoiceInput}
-          onMinimize={() => setCallMinimized(true)}
+          onHangUp={hangUp}
+          onMinimize={leaveVoicePanel}
+          onRedial={dial}
+          redialUnavailable={dialUnavailable}
           onMute={pauseVoiceSession}
           onUnmute={resumeVoiceSession}
           muted={halfDuplexPaused}
@@ -398,7 +429,7 @@ export function ChatInput({
 
         {isDialogMode ? (
           <ChatDialogPanel
-            assistantName={assistantName}
+            actorName={actorName}
             currentOutput={currentOutput}
             fontRatio={overlayFontRatio}
             onAdvance={advanceOutput}
@@ -540,6 +571,7 @@ export function ChatInput({
           )}
         </AnimatePresence>
         <ChatInputMenus
+          onClose={closeMenus}
           sessionId={sessionId}
           hideComposerFooter={hideComposerFooter}
           modelConfig={modelConfig}

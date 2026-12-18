@@ -1,34 +1,59 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Archive, ArchiveRestore, ArrowLeft, RefreshCw, Search } from "lucide-react"
-import { mapMessage, projectMessageEvents } from "../../lib/agent-client"
-import { rpcRequestForOrigin } from "../../lib/rpc-transport"
+import { MessageBubble } from "../../components/chat/message/MessageBubble"
+import { SessionAvatar } from "../../components/layout/SessionAvatar"
+import { projectMessageEvents, type ApiMessage } from "../../lib/agent-client"
+import { resolveCoreAssetUrl, type CoreAssistant } from "../../lib/auth"
+import { messageGroupPosition } from "../../lib/message-grouping"
+import { apiSession, rpcRequestForOrigin } from "../../lib/rpc-transport"
+import { hydrateSessionMessages, initialRuntimeState, runtimeReducer } from "../../lib/session-reducer"
+import { selectSessions } from "../../lib/session-selectors"
 import { formatLocalDateTime } from "../../lib/time"
 import type { RpcMethodMap } from "../../lib/rpc-contracts"
-import type { MessageData } from "../../types"
+import { historyAssistant } from "./history-assistant"
 
 type SessionSummary = RpcMethodMap["session.list"]["result"][number]
 type Origin = "mon" | "local"
-type Category = "all" | "app" | "qq" | "douyin" | "self_awake" | "subagent"
 
-const categoryLabels: Record<Category, string> = {
-  all: "全部类型", app: "应用聊天", qq: "QQ 私聊", douyin: "抖音聊天", self_awake: "后台自醒", subagent: "子智能体",
-}
+const categoryLabels = {
+  all: "全部类型",
+  app: "应用聊天",
+  qq_private: "QQ 私聊",
+  qq_group: "QQ 群聊",
+  douyin_group: "抖音群聊",
+  douyin_private: "抖音私聊",
+  self_awake: "后台自醒",
+  subagent: "子智能体",
+} as const
+type Category = keyof typeof categoryLabels
 
-function categoryOf(session: SessionSummary): Category {
+function categoryOf(session: SessionSummary): Exclude<Category, "all"> {
   if (session.purpose === "self_awake") return "self_awake"
   if (session.purpose === "subagent") return "subagent"
-  if (session.sourceChannel === "douyin") return "douyin"
-  return session.sourceChannel === "qq" ? "qq" : "app"
+
+  const { environment } = session
+  const context = environment && typeof environment === "object" && !Array.isArray(environment) ? environment : undefined
+  const audience = context?.channelAudience
+  if (session.sourceChannel === "qq") {
+    const legacyGroup = audience === undefined && typeof context?.groupQq === "string" && /^\d+$/.test(context.groupQq)
+    return audience === "qq_group" || legacyGroup ? "qq_group" : "qq_private"
+  }
+  if (session.sourceChannel === "douyin") return audience === "douyin_group" ? "douyin_group" : "douyin_private"
+  return "app"
 }
 
 interface AllSessionsPageProps {
   origin: Origin
   onBack: () => void
   onArchive: (id: string, archived: boolean) => Promise<void>
+  onPreviewImage?: (src: string, alt?: string) => void
+  userAvatarUrl?: string | null
+  userName?: string | null
+  assistants?: readonly CoreAssistant[]
   refreshRequest?: number
 }
 
-export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 }: AllSessionsPageProps) {
+export function AllSessionsPage({ origin, onBack, onArchive, onPreviewImage, userAvatarUrl, userName, assistants = [], refreshRequest = 0 }: AllSessionsPageProps) {
   const [sessions, setSessions] = useState<SessionSummary[]>([])
   const [selectedId, setSelectedId] = useState("")
   const [query, setQuery] = useState("")
@@ -39,7 +64,7 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
   const [error, setError] = useState("")
   const [localRefresh, setLocalRefresh] = useState(0)
   const revision = refreshRequest + localRefresh
-  const [messages, setMessages] = useState<MessageData[]>([])
+  const [messages, setMessages] = useState<ApiMessage[]>([])
   const [messageError, setMessageError] = useState("")
   const [loadedMessageScope, setLoadedMessageScope] = useState("")
   const [olderLoading, setOlderLoading] = useState(false)
@@ -48,6 +73,11 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
   const messageScope = `${origin}:${selectedId}:${revision}`
   messageScopeRef.current = messageScope
   const messagesLoading = !!selectedId && loadedMessageScope !== messageScope
+  const renderedMessages = useMemo(() => {
+    if (!selectedId || messagesLoading || !messages.length) return []
+    const state = runtimeReducer(initialRuntimeState, hydrateSessionMessages(selectedId, { items: messages, hasMore: false }))
+    return selectSessions(state)[0]?.messages ?? []
+  }, [selectedId, messagesLoading, messages])
 
   const refresh = useCallback(() => setLocalRefresh(value => value + 1), [])
 
@@ -76,6 +106,10 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
     if (!filtered.some(session => session.id === selectedId)) setSelectedId(filtered[0]?.id ?? "")
   }, [filtered, selectedId])
   const selected = sessions.find(session => session.id === selectedId)
+  const participantsBySession = useMemo(() => new Map(sessions.map(session => [session.id, apiSession(session).participants])), [sessions])
+  const participants = participantsBySession.get(selectedId) ?? []
+  const applicationChat = selected?.sourceChannel === "app"
+  const avatarUrl = applicationChat ? resolveCoreAssetUrl(userAvatarUrl) : undefined
   const changeArchive = async () => {
     if (!selected || archivePending) return
     const scope = messageScopeRef.current
@@ -92,7 +126,7 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
     void rpcRequestForOrigin(origin, "message.list", { sessionId: selectedId, limit: 50 })
       .then(page => {
         if (disposed) return
-        setMessages(projectMessageEvents(page.items).map(mapMessage))
+        setMessages(projectMessageEvents(page.items))
         setBefore(page.hasMore ? page.nextCursor : null)
         setMessageError("")
         setLoadedMessageScope(messageScope)
@@ -116,8 +150,11 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
     try {
       const page = await rpcRequestForOrigin(origin, "message.list", { sessionId: requestedId, before, limit: 50 })
       if (messageScopeRef.current !== requestedScope) return
-      const older = projectMessageEvents(page.items).map(mapMessage)
-      setMessages(current => [...older.filter(item => !current.some(existing => existing.id === item.id)), ...current])
+      const older = projectMessageEvents(page.items)
+      setMessages(current => {
+        const loaded = new Set(current.map(item => item.info.id))
+        return [...older.filter(item => !loaded.has(item.info.id)), ...current]
+      })
       setBefore(page.hasMore ? page.nextCursor : null)
     } catch (reason) {
       if (messageScopeRef.current === requestedScope) setMessageError(reason instanceof Error ? reason.message : String(reason))
@@ -152,13 +189,16 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
         {error && <p role="alert" className="p-3 text-sm text-danger">{error}</p>}
         {!loading && !error && !filtered.length && <p className="p-3 text-sm text-text-muted">没有匹配的会话</p>}
         {filtered.map(session => <button key={session.id} type="button" onClick={() => setSelectedId(session.id)}
-          className={`mb-1 w-full rounded-lg border-l-2 px-3 py-3 text-left hover:bg-card ${selectedId === session.id ? "border-accent bg-accent/8" : "border-transparent"}`}>
-          <span className="block truncate text-sm font-medium">{session.title || "新会话"}</span>
-          {session.archived && <span className="text-xs text-text-muted">已归档</span>}
-          <span className="mt-1 flex items-center gap-2 text-xs text-text-muted">
-            <span>{categoryLabels[categoryOf(session)]}</span><span>·</span><span>{session.status === "closed" ? "已关闭" : "进行中"}</span>
+          className={`mb-1 flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-3 text-left hover:bg-card ${selectedId === session.id ? "border-accent bg-accent/8" : "border-transparent"}`}>
+          <SessionAvatar session={{ participants: participantsBySession.get(session.id) }} active={selectedId === session.id} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{session.title || "新会话"}</span>
+            {session.archived && <span className="text-xs text-text-muted">已归档</span>}
+            <span className="mt-1 flex items-center gap-2 text-xs text-text-muted">
+              <span>{categoryLabels[categoryOf(session)]}</span><span>·</span><span>{session.status === "closed" ? "已关闭" : "进行中"}</span>
+            </span>
+            <span className="mt-1 block text-xs text-text-lighter">{formatLocalDateTime(session.updatedAt)}</span>
           </span>
-          <span className="mt-1 block text-xs text-text-lighter">{formatLocalDateTime(session.updatedAt)}</span>
         </button>)}
       </div>
       <div className="min-h-9 border-t border-border px-4 py-2 text-xs text-text-muted">
@@ -175,17 +215,23 @@ export function AllSessionsPage({ origin, onBack, onArchive, refreshRequest = 0 
           {selected.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {archivePending ? "保存中…" : selected.archived ? "取消归档" : "归档"}</button>}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6" aria-busy={messagesLoading}>
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-6" aria-busy={messagesLoading}>
         {!selected && !loading && <p className="text-sm text-text-muted">从左侧选择会话查看消息。</p>}
-        {selected && <div className="mx-auto max-w-3xl space-y-4">
+        {selected && <div className="w-full">
           {!messagesLoading && before && <button type="button" onClick={() => void loadOlder()} disabled={olderLoading} className="w-full rounded-lg border border-border px-3 py-2 text-sm text-text-muted hover:bg-card disabled:opacity-50">{olderLoading ? "正在读取…" : "加载更早消息"}</button>}
           {messagesLoading && <p data-page-loading="" className="text-sm text-text-muted">正在读取消息…</p>}
           {!messagesLoading && messageError && <p role="alert" className="text-sm text-danger">{messageError}</p>}
-          {!messagesLoading && !messageError && !messages.length && <p className="text-sm text-text-muted">该会话暂无消息。</p>}
-          {!messagesLoading && messages.map(message => <article key={message.id} className="rounded-xl border border-border bg-card/65 p-4">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs text-text-muted"><span>{message.role === "user" ? "用户" : message.role === "assistant" ? "智能体" : message.role}</span><span>{message.timestamp}</span></div>
-            <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.content || (message.toolCalls?.length ? `工具调用：${message.toolCalls.map(tool => tool.name).join("、")}` : "非文本消息")}</div>
-          </article>)}
+          {!messagesLoading && !messageError && !renderedMessages.length && <p className="text-sm text-text-muted">该会话暂无消息。</p>}
+          {renderedMessages.map((message, index) => <MessageBubble
+            key={message.id}
+            message={message}
+            groupPosition={messageGroupPosition(renderedMessages, index)}
+            userAvatarUrl={avatarUrl}
+            userName={applicationChat ? userName?.trim() || undefined : "用户"}
+            onPreviewImage={onPreviewImage}
+            {...historyAssistant(message, participants, assistants)}
+            readOnly
+          />)}
         </div>}
       </div>
     </main>

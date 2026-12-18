@@ -16,7 +16,7 @@ import { hasConfiguredRuntimeModel } from "./runtime-models"
 import { coalesceSessionSnapshot } from './session-snapshot-requests'
 import { readSessionList } from './session-list-requests'
 import type { DesktopVoiceTurn } from './agent-voice-call'
-export { getRuntimeModelConfig, updateRuntimeModel } from "./runtime-model-client"
+export { getRuntimeModelConfig, getModelMenuConfig, updateRuntimeModel } from "./runtime-model-client"
 export type { RuntimeModelConfig, RuntimeModelOption, ModelSelectionTarget } from "./runtime-models"
 import type {
   CompanionDirectorBeat,
@@ -38,7 +38,7 @@ import { formatLocalTime } from "./time"
 import type {
   JsonValue,
 } from "../generated/eden-agent-rpc"
-import { getStoredRuntimeOrigin, getRuntimeOriginRevision, LOCAL_ASSISTANT_ID } from "./runtime-origin"
+import { getStoredRuntimeOrigin, getRuntimeOriginRevision, LOCAL_CHARACTER_ID } from "./runtime-origin"
 import { captureParticipantIdentity, resolveParticipants } from "./session-participants"
 import {
   type LocalGsvConfig,
@@ -53,8 +53,8 @@ import {
 } from "./rpc-transport"
 
 export type SessionParticipant = {
-  assistantID: number | string
-  assistantName: string
+  actorId: number | string
+  actorName: string
   characterID?: number | string | null
   characterName?: string
   signature?: string
@@ -71,6 +71,8 @@ export type ApiSession = {
   archived?: boolean
   pinned?: boolean
   pinUpdatedAt?: number
+  projectId?: string
+  projectRevision?: string
   purpose?: "user_chat" | "self_awake" | "subagent"
   sourceChannel?: "app" | "qq" | "douyin" | "internal"
   runtimeOrigin?: "mon" | "local"
@@ -81,7 +83,7 @@ export type ApiSession = {
   mode?: "companion" | "solo"
   directorPolicy?: Record<string, unknown>
   participants?: SessionParticipant[]
-  participantAssistantIDs?: Array<number | string>
+  participantActorIds?: Array<number | string>
   directorRuns?: CompanionDirectorRun[]
   agentThreads?: import("../types").SubagentThread[]
   agentMessages?: Array<Record<string, unknown>>
@@ -232,6 +234,9 @@ export type WorkspaceFileContent = {
   binary: boolean
   truncated: boolean
   content: string
+  sha256?: string
+  utf8Bom?: boolean
+  requiresConfirmation?: true
 }
 
 export type ApiSelfAwakeDiary = {
@@ -262,11 +267,10 @@ export type ApiSelfAwakeAction = {
 
 export type ApiSelfAwakeRun = {
   id: string
-  assistant?: number | string | null
   character?: number | string | null
   author?: {
-    assistant_id?: number | string | null
-    assistant_name: string
+    actor_id?: number | string | null
+    actor_name: string
     character_id?: number | string | null
     character_name: string
     avatar_url?: string
@@ -666,6 +670,7 @@ export type SessionErrorEvent = {
   type: "session.error"
   properties: {
     sessionID?: string
+    turnID?: string
     error?: {
       name?: string
       message?: string
@@ -837,7 +842,7 @@ export type SessionAssistantHandoffEvent = {
     sessionID: string
     status: "scheduled" | "completed" | "failed"
     jobID?: string
-    assistantID?: number | string
+    actorId?: number | string
     participant?: SessionParticipant
     error?: string
     updatedAt?: number
@@ -1083,6 +1088,7 @@ export function mapSession(info: ApiSession, messages: MessageData[] = []): Sess
     archived: info.archived ?? false,
     pinned: info.pinned ?? false,
     pinUpdatedAt: info.pinUpdatedAt ?? 0,
+    projectId: info.projectId,
     updatedAt: info.time.updated,
     contextTokens: info.contextTokens,
     tokenBreakdown: info.tokenBreakdown,
@@ -1164,14 +1170,14 @@ export async function listSessions() {
 }
 
 export async function createSessionRaw(
-  assistantIDs: Array<number | string> = [],
+  characterIDs: Array<number | string> = [],
   initialPrompt?: { content: string; attachments: Array<PromptAttachment | string> },
 ) {
   const identity = captureParticipantIdentity()
   const { origin } = identity
-  const participantIDs = origin === "local" && assistantIDs.length === 0
-    ? [LOCAL_ASSISTANT_ID]
-    : assistantIDs
+  const participantIDs = origin === "local" && characterIDs.length === 0
+    ? [LOCAL_CHARACTER_ID]
+    : characterIDs
   const participants = await resolveParticipants(participantIDs, identity)
   identity.assertCurrent()
   const environment = currentSessionEnvironment()
@@ -1181,7 +1187,7 @@ export async function createSessionRaw(
     const model = await getRuntimeModelConfig(session.id, origin)
     if (!hasConfiguredRuntimeModel(model)) {
       throw new Error(origin === "mon"
-        ? "当前助手没有可用模型，请先选择或配置模型。"
+        ? "当前角色没有可用模型，请先选择或配置模型。"
         : "当前世界还没有配置可用模型，请先在模型设置中完成配置。")
     }
   } catch (error) {
@@ -1203,10 +1209,10 @@ export async function createSessionRaw(
   return apiSession(session)
 }
 
-export async function updateSessionParticipants(sessionID: string, assistantIDs: Array<number | string>) {
+export async function updateSessionParticipants(sessionID: string, characterIDs: Array<number | string>) {
   const identity = captureParticipantIdentity()
   const { origin } = identity
-  const participants = await resolveParticipants(assistantIDs, identity)
+  const participants = await resolveParticipants(characterIDs, identity)
   identity.assertCurrent()
   const session = apiSession(await rpcRequestForOrigin(origin, "session.set_participants", { sessionId: sessionID, participants }))
   identity.assertCurrent()
@@ -1334,6 +1340,10 @@ export async function setSessionPinned(sessionID: string, pinned: boolean) {
   return apiSession(await rpcRequest("session.set_pinned", { sessionId: sessionID, pinned }))
 }
 
+export function moveSessionToProject(sessionId: string, expectedProjectId: string | null, projectId: string | null) {
+  return rpcRequest("project.move_session", { sessionId, expectedProjectId, projectId })
+}
+
 export function listMessagesRaw(sessionID: string, before?: string, limit = 50) {
   return coalesceSessionSnapshot(JSON.stringify(['message.list', sessionID, before, limit]), async () => {
     const page = await rpcRequest("message.list", { sessionId: sessionID, before, limit })
@@ -1346,7 +1356,7 @@ export function listMessagesRaw(sessionID: string, before?: string, limit = 50) 
   })
 }
 
-function directorAssistantId(value: JsonValue | null | undefined): number | string | null {
+function directorActorId(value: JsonValue | null | undefined): number | string | null {
   return typeof value === "number" || typeof value === "string" ? value : null
 }
 
@@ -1364,14 +1374,14 @@ function mapDirectorRunForView(run: DirectorRunInfo): CompanionDirectorRun {
     } : undefined,
     execution: run.execution ? {
       mode: run.execution.mode,
-      leadAssistantID: directorAssistantId(run.execution.leadAssistantID),
-      toolOwnerAssistantID: directorAssistantId(run.execution.toolOwnerAssistantID),
+      leadActorId: directorActorId(run.execution.leadActorId),
+      toolOwnerActorId: directorActorId(run.execution.toolOwnerActorId),
       observationStrategy: run.execution.observationStrategy,
     } : undefined,
     beats: run.beats.flatMap((beat) => {
-      const assistantID = directorAssistantId(beat.assistantID)
-      return assistantID === null ? [] : [{
-        assistantID,
+      const actorId = directorActorId(beat.actorId)
+      return actorId === null ? [] : [{
+        actorId,
         intent: beat.intent,
         speechAct: beat.speechAct,
         addressTo: beat.addressTo,
@@ -1570,7 +1580,7 @@ export async function rejectQuestion(requestID: string) {
   await rpcRequest("question.reject", { requestId: requestID })
 }
 
-function mapToolInfoForView(tool: ToolInfo): ToolDefinition {
+export function mapToolInfoForView(tool: ToolInfo): ToolDefinition {
   const parameters = tool.parameters && typeof tool.parameters === "object" && !Array.isArray(tool.parameters)
     ? tool.parameters as Record<string, unknown>
     : {}
@@ -1607,9 +1617,21 @@ export async function listWorkspaceDirectory(sessionId: string, path = "") {
   } satisfies WorkspaceDirectory
 }
 
-export async function readWorkspaceFile(sessionId: string, path: string): Promise<WorkspaceFileContent> {
-  const file = await rpcRequest("workspace.read", { sessionId, path })
+export function resolveWorkspaceLink(sessionId: string, path: string) {
+  return rpcRequestWithTimeout("workspace.resolveLink", { sessionId, path }, 8_000)
+}
+
+export async function readWorkspaceFile(sessionId: string, path: string, promptIfLarge?: true): Promise<WorkspaceFileContent> {
+  const file = await rpcRequest("workspace.read", { sessionId, path, ...(promptIfLarge ? { promptIfLarge } : {}) })
   return { ...file, size: Number(file.size) }
+}
+
+export function readWorkspaceFilePage(sessionId: string, path: string, offset: number, revision?: string) {
+  return rpcRequest("workspace.read.page", { sessionId, path, offset, ...(revision ? { revision } : {}) })
+}
+
+export function saveWorkspaceFile(sessionId: string, path: string, content: string, revision: string) {
+  return rpcRequest("workspace.save", { sessionId, path, content, revision })
 }
 
 export async function getWorkspace(sessionId: string) {
@@ -1624,6 +1646,18 @@ export async function switchWorkspace(sessionId: string | undefined, path: strin
 export async function createWorkspaceSession() {
   const identity = captureParticipantIdentity()
   const session = await rpcRequestForOrigin(identity.origin, "session.create", { title: "新会话", participants: [] })
+  identity.assertCurrent()
+  return session
+}
+
+export async function createProjectSession(projectId: string, characterId?: number | string) {
+  const identity = captureParticipantIdentity()
+  const participantIds = identity.origin === "local" ? [LOCAL_CHARACTER_ID] : characterId == null ? [] : [characterId]
+  const participants = await resolveParticipants(participantIds, identity)
+  identity.assertCurrent()
+  const session = await rpcRequestForOrigin(identity.origin, "session.create", {
+    title: "", projectId, participants, environment: currentSessionEnvironment(),
+  })
   identity.assertCurrent()
   return session
 }
@@ -1827,15 +1861,14 @@ function mapSelfAwakeRunForView(run: SelfAwakeRunInfo): ApiSelfAwakeRun {
     ?? optionalText(actionPayload.details)
     ?? optionalText(actionPayload.content)
     ?? ""
-  const assistantId = optionalText(author.assistantId)
+  const actorId = optionalText(author.actorId)
   const characterId = optionalText(author.characterId)
   return {
     id: run.id,
-    assistant: assistantId ?? null,
     character: characterId ?? null,
     author: {
-      assistant_id: assistantId ?? null,
-      assistant_name: optionalText(author.assistantName) ?? "",
+      actor_id: actorId ?? null,
+      actor_name: optionalText(author.actorName) ?? "",
       character_id: characterId ?? null,
       character_name: optionalText(author.characterName) ?? "",
     },

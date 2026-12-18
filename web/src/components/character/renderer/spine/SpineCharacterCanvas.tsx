@@ -1,5 +1,6 @@
 import { useContext } from 'react'
 import { CharacterPlacementContext } from '../../character-placement-context'
+import { callFocus, frameCall } from './call-framing'
 import { Application, UPDATE_PRIORITY } from "pixi.js"
 import { Physics, Spine, VertexAttachment } from "@esotericsoftware/spine-pixi-v7"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
@@ -87,6 +88,7 @@ function withinRadius(point: ViewportPoint, center: ViewportPoint | undefined, r
 
 interface SpineCharacterCanvasProps {
   asset: CoreCharacterSpineAsset
+  callFraming?: boolean
   activeAction?: ActiveCharacterAction
   className?: string
   renderQuality?: "default" | "preview"
@@ -97,6 +99,7 @@ interface SpineCharacterCanvasProps {
 
 export function SpineCharacterCanvas({
   asset,
+  callFraming = false,
   activeAction,
   className,
   renderQuality = "default",
@@ -251,6 +254,7 @@ export function SpineCharacterCanvas({
       return app.screen.width > 0 && app.screen.height > 0
     }
 
+    let focus: ReturnType<typeof callFocus>
     const fitModel = () => {
       const spine = loadedRef.current?.spine
       if (!spine || !syncRendererToHost()) return false
@@ -265,6 +269,17 @@ export function SpineCharacterCanvas({
         ? cameraBoundsRef.current ?? modelBoundsRef.current ?? normalizeSpineBounds(spine.getLocalBounds())
         : modelBoundsRef.current ?? normalizeSpineBounds(spine.getLocalBounds())
       if (!bounds) return false
+      if (callFraming && memoryLobby) {
+        focus ??= callFocus(spine.skeleton, bounds)
+        if (focus) {
+          const frame = frameCall(focus, bounds, app.screen.width, app.screen.height, renderQuality === "preview")
+          spine.scale.set(frame.scale)
+          spine.rotation = frame.rotation
+          spine.position.set(frame.x, frame.y)
+          app.render()
+          return true
+        }
+      }
       const adjustable = userPlacementRef.current
       const padding = memoryLobby ? 0 : Math.min(app.screen.width, app.screen.height) * 0.025
       const placement = calculateSpinePlacement({
@@ -280,9 +295,14 @@ export function SpineCharacterCanvas({
       })
       if (!placement) return false
       const zoom = adjustable?.scale ?? 1
+      const centerX = app.screen.width / 2, centerY = app.screen.height / 2
+      const angle = (adjustable?.rotationDegrees ?? 0) * Math.PI / 180
+      const offsetX = (placement.x - centerX) * zoom, offsetY = (placement.y - centerY) * zoom
+      const cosine = Math.cos(angle), sine = Math.sin(angle)
       spine.scale.set(placement.scale * zoom)
-      spine.x = app.screen.width / 2 + (placement.x - app.screen.width / 2) * zoom + (adjustable?.x ?? 0) * app.screen.width
-      spine.y = app.screen.height / 2 + (placement.y - app.screen.height / 2) * zoom + (adjustable?.y ?? 0) * app.screen.height
+      spine.rotation = angle
+      spine.x = centerX + offsetX * cosine - offsetY * sine + (adjustable?.x ?? 0) * app.screen.width
+      spine.y = centerY + offsetX * sine + offsetY * cosine + (adjustable?.y ?? 0) * app.screen.height
       app.render()
       return true
     }
@@ -500,7 +520,7 @@ export function SpineCharacterCanvas({
       interactionAnimationsRef.current = resolveSpineInteractionAnimations([])
       app.destroy(true, { children: false })
     }
-  }, [assetKey])
+  }, [assetKey, callFraming])
 
   useEffect(() => {
     const spine = loadedRef.current?.spine
@@ -533,22 +553,28 @@ export function SpineCharacterCanvas({
   const hitInteractionZone = (event: PointerEvent<HTMLDivElement>): InteractionZone | undefined => {
     const host = hostRef.current
     const spine = loadedRef.current?.spine
-    if (!host || !spine) return undefined
+    const screen = appRef.current?.screen
+    if (!host || !spine || !screen) return undefined
     const rect = host.getBoundingClientRect()
-    const localX = event.clientX - rect.left
-    const localY = event.clientY - rect.top
-    const bounds = spine.getBounds()
-    const padding = Math.max(6, Math.min(bounds.width, bounds.height) * 0.025)
+    if (!rect.width || !rect.height) return undefined
+    const point = {
+      x: (event.clientX - rect.left) * screen.width / rect.width,
+      y: (event.clientY - rect.top) * screen.height / rect.height,
+    }
+    // Spine's world-space bounds provider transforms only two corners, which
+    // can produce an empty rectangle after rotating the model.
+    const bounds = modelBoundsRef.current ?? normalizeSpineBounds(spine.skeleton.getBoundsRect())
+    if (!bounds) return undefined
+    const localPoint = spine.toLocal(point)
+    const scale = Math.max(Math.abs(spine.scale.x), Math.abs(spine.scale.y), 0.01)
+    const padding = Math.max(6 / scale, Math.min(bounds.width, bounds.height) * 0.025)
     if (
-      localX < bounds.x - padding ||
-      localX > bounds.x + bounds.width + padding ||
-      localY < bounds.y - padding ||
-      localY > bounds.y + bounds.height + padding ||
-      !bounds.height
+      localPoint.x < bounds.x - padding ||
+      localPoint.x > bounds.x + bounds.width + padding ||
+      localPoint.y < bounds.y - padding ||
+      localPoint.y > bounds.y + bounds.height + padding
     ) return undefined
 
-    const point = { x: localX, y: localY }
-    const scale = Math.max(Math.abs(spine.scale.x), Math.abs(spine.scale.y), 0.01)
     const animations = interactionAnimationsRef.current
     const eyeCenter = getBoneViewportPoint(spine, ["Touch_Eye", "Touch_Eye_Key"])
     const headCenter = getBoneViewportPoint(spine, ["Touch_Point", "Touch_Point_Key", "Head_Rot"])
@@ -559,7 +585,7 @@ export function SpineCharacterCanvas({
     if (animations.lookMain && withinRadius(point, eyeCenter, 105 * scale)) return "eye"
     if (animations.pinchMain && withinRadius(point, cheekCenter, 135 * scale)) return "cheek"
     if (animations.patMain && withinRadius(point, headCenter, 190 * scale)) return "head"
-    return spineInteractionZone((localY - bounds.y) / bounds.height)
+    return spineInteractionZone((localPoint.y - bounds.y) / bounds.height)
   }
 
   const startLook = () => {

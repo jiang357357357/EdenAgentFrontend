@@ -6,14 +6,14 @@ const fields = ['input', 'output', 'cacheRead', 'cacheWrite'] as const
 const labels = { input: '输入', output: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入' }
 interface Pricing { modelKey: string; provider: string; modelId: string; rates: ModelRates | null; revision: string | null }
 export function ModelPricingPanel({ sessionId }: { sessionId: string }) {
-  const [target, setTarget] = useState<ModelPricingTarget['target']>('main'), [assistantId, setAssistantId] = useState('')
+  const [target, setTarget] = useState<ModelPricingTarget['target']>('main'), [actorId, setActorId] = useState('')
   const [loaded, setLoaded] = useState<{ selection: ModelPricingTarget; info: Pricing } | null>(null)
   const [rates, setRates] = useState({ input: '', output: '', cacheRead: '', cacheWrite: '' })
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
   async function load() {
     setBusy(true); setError(''); setLoaded(null)
     try {
-      const selection: ModelPricingTarget = { sessionId, target, ...(['actor', 'actor_vision'].includes(target) ? { assistantId } : {}) }
+      const selection: ModelPricingTarget = { sessionId, target, ...(['actor', 'actor_vision'].includes(target) ? { actorId } : {}) }
       const info = await rpcRequestForOrigin('mon', 'model.pricing.read', selection)
       setLoaded({ selection, info: { ...info, rates: info.rates ?? null, revision: info.revision ?? null } }); setNote('')
       setRates({ input: info.rates ? String(info.rates.input) : '', output: info.rates ? String(info.rates.output) : '',
@@ -37,7 +37,7 @@ export function ModelPricingPanel({ sessionId }: { sessionId: string }) {
     <select aria-label="计价模型用途" disabled={busy} value={target} onChange={event => { setTarget(event.target.value as ModelPricingTarget['target']); setLoaded(null) }} className="mt-2 rounded border p-1">
       <option value="main">主模型</option><option value="vision">视觉模型</option><option value="director">导演模型</option><option value="actor">角色模型</option><option value="actor_vision">角色视觉模型</option>
     </select>
-    {['actor', 'actor_vision'].includes(target) && <input aria-label="助手 ID" placeholder="助手 ID" disabled={busy} value={assistantId} onChange={event => { setAssistantId(event.target.value); setLoaded(null) }} className="ml-2 rounded border p-1" />}
+    {['actor', 'actor_vision'].includes(target) && <input aria-label="角色 ID" placeholder="角色 ID" disabled={busy} value={actorId} onChange={event => { setActorId(event.target.value); setLoaded(null) }} className="ml-2 rounded border p-1" />}
     <button disabled={busy} onClick={() => void load()} className="ml-2 rounded border px-2 py-1">读取当前模型</button>
     {error && <p role="alert" className="text-danger">{error}</p>}
     {loaded && <div className="mt-2 space-y-2">

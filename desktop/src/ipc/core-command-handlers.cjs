@@ -35,26 +35,26 @@ function createCoreCommandHandlers({
       return response
     },
     core_verify_token: ({ args }) => verifyCoreTokenOnce(args.token, args.clientId ?? args.client_id ?? ""),
-    core_default_assistant: ({ args }) => coreRequest("/api/assistants/default/", {
+    core_default_assistant: ({ args }) => coreRequest("/api/agent/characters/default/", {
       method: "GET",
       headers: authHeader(args.token),
     }),
-    core_current_assistant: ({ args }) => coreRequest("/api/assistants/current/", {
+    core_current_assistant: ({ args }) => coreRequest("/api/agent/characters/current/", {
       method: "GET",
       headers: authHeader(args.token),
     }),
     core_list_assistants: ({ args }) => coreRequest(
-      args.summary ? "/api/assistants/?summary=1" : "/api/assistants/",
+      args.summary ? "/api/agent/characters/?summary=1" : "/api/agent/characters/",
       {
       method: "GET",
       headers: authHeader(args.token),
       },
     ),
-    core_get_assistant: ({ args }) => coreRequest(`/api/assistants/${args.assistantId}/`, {
+    core_get_assistant: ({ args }) => coreRequest(`/api/agent/characters/${args.characterId}/`, {
       method: "GET",
       headers: authHeader(args.token),
     }),
-    core_update_assistant: ({ args }) => coreRequest(`/api/assistants/${args.assistantId}/`, {
+    core_update_assistant: ({ args }) => coreRequest(`/api/agent/characters/${args.characterId}/`, {
       method: "PATCH",
       headers: { ...authHeader(args.token), "content-type": "application/json" },
       body: JSON.stringify(args.input ?? {}),

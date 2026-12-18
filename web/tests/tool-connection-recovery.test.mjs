@@ -8,10 +8,10 @@ const originalWebSocket = globalThis.WebSocket
 const sockets = []
 const sessionId = "00000000-0000-4000-8000-000000000001"
 const turnId = "00000000-0000-4000-8000-000000000002"
-const assistantId = "00000000-0000-4000-8000-000000000003"
+const actorId = "00000000-0000-4000-8000-000000000003"
 const resultId = "00000000-0000-4000-8000-000000000004"
 const secondSessionId = "00000000-0000-4000-8000-000000000005"
-const secondAssistantId = "00000000-0000-4000-8000-000000000006"
+const secondActorId = "00000000-0000-4000-8000-000000000006"
 const windowEvents = new EventTarget()
 
 class FakeSocket extends EventTarget {
@@ -28,7 +28,7 @@ class FakeSocket extends EventTarget {
     const request = JSON.parse(raw)
     this.requests.push(request)
     const result = request.method === "initialize"
-      ? { protocolVersion: 2, serverName: "fixture", serverVersion: "2", agentCoreVersion: "pi-test",
+      ? { protocolVersion: 3, serverName: "fixture", serverVersion: "2", agentCoreVersion: "pi-test",
           capabilities: [], runtimeOrigin: "local" }
       : []
     queueMicrotask(() => this.receive({ id: request.id, result }))
@@ -84,7 +84,7 @@ function event(seq, eventType, payload = {}) {
 }
 function emit(socket, value) { socket.receive({ method: "session.event", params: value }) }
 function assistant(seq, kind = "agent.message_end") {
-  return event(seq, kind, { messageId: assistantId, message: { role: "assistant", timestamp: 1000,
+  return event(seq, kind, { messageId: actorId, message: { role: "assistant", timestamp: 1000,
     content: [{ type: "toolCall", id: "call-1", name: "read_file", arguments: { path: "fixture.txt" } }] } })
 }
 function result(seq) {
@@ -132,7 +132,7 @@ test("contiguous operation events around a tool keep the frontend connected and 
     result(5), event(6, "turn.completed")]) emit(socket, source)
   assert.deepEqual(statuses, ["connected"])
   assert.equal(socket.readyState, FakeSocket.OPEN)
-  assert.equal(state.sessions[sessionId].messages[assistantId].parts["call-1"].state.status, "completed")
+  assert.equal(state.sessions[sessionId].messages[actorId].parts["call-1"].state.status, "completed")
   assert.equal(state.sessions[sessionId].messageOrder.length, 1)
 })
 
@@ -180,8 +180,8 @@ test("a completed durable snapshot after reconnect restores a single completed t
   await until(() => opened === 2)
   const session = state.sessions[sessionId]
   assert.equal(session.messageOrder.length, 1)
-  assert.equal(session.messages[assistantId].parts["call-1"].state.status, "completed")
-  assert.deepEqual(session.messages[assistantId].parts["call-1"].state.input, { path: "fixture.txt" })
+  assert.equal(session.messages[actorId].parts["call-1"].state.status, "completed")
+  assert.deepEqual(session.messages[actorId].parts["call-1"].state.input, { path: "fixture.txt" })
 })
 
 test("interleaved sessions keep independent sequence cursors and same-ID tool cards isolated", async () => {
@@ -195,8 +195,8 @@ test("interleaved sessions keep independent sequence cursors and same-ID tool ca
     onEvent: update => { state = reducer.runtimeReducer(state, reducer.applyRuntimeEvent(update)) },
   })
   await until(() => statuses.length === 1)
-  const first = toolSequence(10, sessionId, assistantId, "first-session.txt", "first output")
-  const second = toolSequence(100, secondSessionId, secondAssistantId, "second-session.txt", "second output")
+  const first = toolSequence(10, sessionId, actorId, "first-session.txt", "first output")
+  const second = toolSequence(100, secondSessionId, secondActorId, "second-session.txt", "second output")
   const socket = sockets[0]
   for (const source of [first[0], second[0], first[1], second[1], first[2], second[2],
     second[3], second[4], second[4], second[5], first[3], first[2], first[4], first[5]]) emit(socket, source)
@@ -206,8 +206,8 @@ test("interleaved sessions keep independent sequence cursors and same-ID tool ca
   assert.equal(socket.readyState, FakeSocket.OPEN)
   assert.deepEqual(socket.closes, [])
   for (const [id, messageId, filename, output] of [
-    [sessionId, assistantId, "first-session.txt", "first output"],
-    [secondSessionId, secondAssistantId, "second-session.txt", "second output"],
+    [sessionId, actorId, "first-session.txt", "first output"],
+    [secondSessionId, secondActorId, "second-session.txt", "second output"],
   ]) {
     const session = state.sessions[id]
     assert.equal(session.status, "idle")

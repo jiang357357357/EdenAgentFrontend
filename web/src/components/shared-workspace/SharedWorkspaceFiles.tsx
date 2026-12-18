@@ -1,18 +1,22 @@
-import { ChevronRight, File, Folder, FolderOpen } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
-import { useEffect, useId, useMemo, useState } from 'react'
-import { createSharedWorkspaceClient, type SharedFile } from '../../lib/shared-workspace-client'
+import { Copy, FileText, FolderOpen } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { createSharedWorkspaceClient, type SharedFile, type SharedFileTarget } from '../../lib/shared-workspace-client'
+import { copyReplyText } from '../../lib/reply-copy'
+import { showDesktopWorkspaceItem } from '../../lib/desktop-window'
+import { FileTreeRow } from '../layout/FileTreeControls'
+import { ContextMenu } from '../feedback/ContextMenu'
 import type { SharedWorkspaceScope } from './use-shared-workspace'
 
 interface SharedDirectory {
   folders: Map<string, SharedDirectory>
-  files: { name: string; path: string }[]
+  files: { name: string; file: SharedFile }[]
+  containsSelection?: boolean
 }
 
-function buildTree(files: SharedFile[]): SharedDirectory {
+function buildTree(files: SharedFile[], query: string, selected?: string): SharedDirectory {
   const root: SharedDirectory = { folders: new Map(), files: [] }
   for (const file of files) {
-    if (file.deleted) continue
+    if (file.deleted || !file.path.toLocaleLowerCase().includes(query)) continue
     const parts = file.path.split('/')
     const name = parts.pop()
     if (!name) continue
@@ -23,86 +27,135 @@ function buildTree(files: SharedFile[]): SharedDirectory {
         folder = { folders: new Map(), files: [] }
         directory.folders.set(part, folder)
       }
+      if (file.fileId === selected) folder.containsSelection = true
       directory = folder
     }
-    directory.files.push({ name, path: file.path })
+    directory.files.push({ name, file })
   }
   return root
 }
 
-export function SharedWorkspaceFiles({ scope, spaceId, lastSync, isCurrent }: {
+type Menu = { target: SharedFileTarget; x: number; y: number; anchor: HTMLButtonElement }
+interface Props {
   scope: SharedWorkspaceScope
   spaceId: string
+  directoryRevision: string
+  revision: number
   lastSync: number | null
   isCurrent(): boolean
-}) {
+  filter: string
+  selected?: SharedFileTarget
+  onPreview(target: SharedFileTarget): void
+}
+
+export function SharedWorkspaceFiles({ scope, spaceId, directoryRevision, revision, lastSync, isCurrent, filter, selected, onPreview }: Props) {
   const { sessionId, directoryPath } = scope
   const client = useMemo(() => createSharedWorkspaceClient(directoryPath, sessionId), [directoryPath, sessionId])
-  const [tree, setTree] = useState<SharedDirectory | null>(null)
+  const [files, setFiles] = useState<SharedFile[]>()
   const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
   const [retry, setRetry] = useState(0)
-  const reducedMotion = useReducedMotion()
-
+  const [menu, setMenu] = useState<Menu>()
+  const action = useRef(0)
+  const query = filter.trim().toLocaleLowerCase()
+  const selectedId = selected?.spaceId === spaceId && selected.directoryRevision === directoryRevision ? selected.fileId : undefined
+  const tree = useMemo(() => files && buildTree(files, query, selectedId), [files, query, selectedId])
   useEffect(() => {
     let active = true
     const current = () => active && isCurrent() && client.isCurrent()
-    setError('')
+    setError(''); setMenu(undefined)
     const load = async () => {
-      if (!current()) return
       try {
         const indexed = await client.files()
         if (!current()) return
         const status = await client.status()
         if (!current()) return
-        if (!status.available || status.spaceId !== spaceId) throw new Error('共享资料库已切换，请重新展开')
-        setTree(buildTree(indexed))
+        if (!status.available || !status.bound || status.spaceId !== spaceId) throw new Error('共享资料库已切换，请刷新目录')
+        setFiles(indexed)
       } catch (reason) {
         if (!current()) return
-        setTree(null)
+        setFiles(undefined)
         setError(reason instanceof Error ? reason.message : '读取共享文件失败')
       }
     }
     void load()
-    return () => { active = false }
-  }, [client, isCurrent, lastSync, retry, spaceId])
+    return () => { active = false; action.current++ }
+  }, [client, isCurrent, lastSync, retry, revision, spaceId])
 
-  return <motion.div className="mt-2 border-l border-border pl-2"
-    initial={reducedMotion ? false : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
-    {error ? <div className="space-y-1 px-1 py-2 text-xs text-text-muted">
-      <p className="break-words" role="alert">{error}</p>
-      <button type="button" className="rounded px-1 py-1 text-text hover:bg-card" onClick={() => setRetry(value => value + 1)}>重新读取</button>
-    </div> : !tree ? <p className="px-1 py-2 text-xs text-text-muted" role="status">正在读取共享文件…</p>
-      : tree.folders.size || tree.files.length ? <SharedDirectoryList directory={tree} />
-        : lastSync !== null && <p className="px-1 py-2 text-xs text-text-muted">暂无共享文件</p>}
-  </motion.div>
+  const select = (file: SharedFile, event?: MouseEvent<HTMLButtonElement>) => {
+    if (!isCurrent()) return
+    action.current++
+    setFeedback('')
+    const target = { sessionId, directoryPath, directoryRevision, spaceId, fileId: file.fileId, relativePath: file.path }
+    if (!event) { onPreview(target); return }
+    event.preventDefault()
+    const anchor = event.currentTarget, bounds = anchor.getBoundingClientRect()
+    setMenu({ target, anchor, x: event.clientX || bounds.left, y: event.clientY || bounds.bottom })
+  }
+  const choose = async (operation: 'open' | 'show' | 'copy') => {
+    setMenu(undefined)
+    if (!menu || !isCurrent() || !menu.anchor.isConnected) return
+    if (operation === 'open') { onPreview(menu.target); return }
+    const id = ++action.current
+    const current = () => isCurrent() && client.isCurrent() && id === action.current
+    try {
+      const location = await client.fileView(menu.target, false)
+      if (!current()) return
+      if (operation === 'show') await showDesktopWorkspaceItem(location.root, location.path, 'file')
+      else {
+        await copyReplyText(location.path)
+        if (current()) setFeedback('已复制路径')
+      }
+    } catch (reason) {
+      if (current()) setFeedback(reason instanceof Error ? reason.message : '文件操作失败')
+    }
+  }
+
+  if (error) return <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>重试</button></p>
+  if (!tree) return <p role="status">正在读取共享文件…</p>
+  if (!tree.folders.size && !tree.files.length) return <p role="status">{query ? '没有匹配的共享文件' : '暂无共享文件'}</p>
+  return <>
+    {feedback && <p role="status">{feedback}</p>}
+    <SharedDirectoryList key={query ? 'search' : 'browse'} directory={tree} depth={0} searching={!!query} select={select}
+      selected={selectedId} />
+    {menu && <ContextMenu label="共享文件操作" x={menu.x} y={menu.y} anchor={menu.anchor} onClose={() => setMenu(undefined)}>
+      <button type="button" role="menuitem" onClick={() => void choose('open')}><FileText size={15} />打开文件</button>
+      {window.edenAgentDesktop && <button type="button" role="menuitem" onClick={() => void choose('show')}><FolderOpen size={15} />在资源管理器中显示</button>}
+      <button type="button" role="menuitem" onClick={() => void choose('copy')}><Copy size={15} />复制路径</button>
+    </ContextMenu>}
+  </>
 }
 
 const compareNames = new Intl.Collator('zh-CN', { numeric: true }).compare
 
-function SharedDirectoryList({ directory }: { directory: SharedDirectory }) {
+interface Branch {
+  directory: SharedDirectory
+  depth: number
+  selected?: string
+  searching: boolean
+  select(file: SharedFile, event?: MouseEvent<HTMLButtonElement>): void
+}
+
+function SharedDirectoryList(props: Branch) {
+  const { directory, depth, select, selected } = props
   const folders = [...directory.folders].sort(([left], [right]) => compareNames(left, right))
   const files = [...directory.files].sort((left, right) => compareNames(left.name, right.name))
   return <ul>
-    {folders.map(([name, folder]) => <SharedFolder key={name} name={name} folder={folder} />)}
-    {files.map(file => <li key={file.path} title={file.path}
-      className="flex min-w-0 items-center gap-1.5 py-1 pl-5 text-sm text-text-muted">
-      <File className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="truncate">{file.name}</span>
+    {folders.map(([name, folder]) => <SharedFolder {...props} key={name} name={name} directory={folder} />)}
+    {files.map(({ name, file }) => <li key={file.fileId}>
+      <FileTreeRow name={name} path={file.path} depth={depth} selected={selected === file.fileId}
+        onClick={() => select(file)} onContextMenu={event => select(file, event)} />
     </li>)}
   </ul>
 }
 
-function SharedFolder({ name, folder }: { name: string; folder: SharedDirectory }) {
-  const [open, setOpen] = useState(false)
-  const childrenId = useId()
-  const FolderIcon = open ? FolderOpen : Folder
+function SharedFolder({ name, ...props }: Branch & { name: string }) {
+  const [open, setOpen] = useState(props.searching || !!props.directory.containsSelection)
+  useEffect(() => {
+    if (props.directory.containsSelection) setOpen(true)
+  }, [props.selected, props.directory.containsSelection])
   return <li>
-    <button type="button" title={name} aria-expanded={open} aria-controls={childrenId} onClick={() => setOpen(value => !value)}
-      className="flex w-full min-w-0 items-center gap-1.5 rounded py-1 text-left text-sm text-text-muted hover:bg-card hover:text-text">
-      <ChevronRight className={'h-3.5 w-3.5 shrink-0 motion-safe:transition-transform' + (open ? ' rotate-90' : '')} aria-hidden="true" />
-      <FolderIcon className="h-4 w-4 shrink-0 text-accent/80" aria-hidden="true" />
-      <span className="truncate">{name}</span>
-    </button>
-    <div id={childrenId} hidden={!open} className="pl-3">{open ? <SharedDirectoryList directory={folder} /> : null}</div>
+    <FileTreeRow name={name} path={name} depth={props.depth} selected={false} expanded={open} onClick={() => setOpen(value => !value)} />
+    {open && <SharedDirectoryList {...props} depth={props.depth + 1} />}
   </li>
 }

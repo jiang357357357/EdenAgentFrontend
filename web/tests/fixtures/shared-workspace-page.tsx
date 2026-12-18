@@ -88,6 +88,7 @@ function Preview() {
       pairDevice: async () => { document.documentElement.dataset.lastPairMode = 'lan'; return { paired: true } },
       connectHost: async () => { document.documentElement.dataset.lastPairMode = 'cloud'; return { paired: true, deviceId: 'preview-cloud' } },
       files: async () => [file], history: async () => [file],
+      fileView: async () => { throw new Error('管理页不应读取文件内容') },
       create: async (name, hostDeviceId, sourceDirectory) => { const created = { id: `preview-${spaces.length}`, role: "owner" as const, name,
         hostDeviceId, hostName: hostDeviceId === 'preview-cloud' ? '云端共享主机' : '工作电脑',
         ...(sourceDirectory ? { source: { path: sourceDirectory, state: 'idle' as const, pending: 0, conflicts: 0, error: null } } : {}) };

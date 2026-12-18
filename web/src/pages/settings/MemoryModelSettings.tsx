@@ -55,10 +55,10 @@ export function MemoryModelSettings() {
   const downloading = status?.state === 'downloading', ready = status?.state === 'ready'
   const progress = status ? Math.min(100, Math.floor(status.downloadedBytes / status.totalBytes * 100)) : 0
   return (
-    <section aria-labelledby="memory-model-title" className="border-t border-border px-2 py-5">
+    <section aria-labelledby="memory-model-title" className="pb-5">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h3 id="memory-model-title" className="text-sm font-medium text-text">本地记忆模型</h3>
+          <h3 id="memory-model-title" className="sr-only">本地记忆模型</h3>
           <p className="mt-1 text-xs leading-5 text-text-muted">尘世的记忆检索需单独下载模型，约 96 MB，下载后可离线使用。</p>
         </div>
         <button type="button" disabled={busy || !status || ready} onClick={() => void change(Boolean(downloading))}

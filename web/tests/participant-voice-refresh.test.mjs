@@ -23,9 +23,14 @@ test('participant creation bypasses old assistant cache and metadata updates rea
     configured = true
     const fresh = await participants.resolveParticipants([4], participants.captureParticipantIdentity())
     assert.equal(calls, 2); assert.equal(fresh[0].ttsConfigId, 2); assert.equal(fresh[0].sttConfigId, 1)
+    // Session metadata includes the actor key assigned by the server after creation.
+    const roster = [{ ...fresh[0], actorId: 'character-4' }]
     const projected = transport.projectSessionEvent({ sessionId: 'fixture', eventType: 'session.metadata.updated',
-      payload: { participants: fresh }, createdAt: '100' })
+      payload: { participants: roster }, createdAt: '100' })
     assert.equal(projected[0].type, 'session.participants_updated')
+    assert.equal(projected[0].properties.participants[0].actorId, 'character-4')
+    assert.equal(projected[0].properties.participants[0].characterID, 4)
+    assert.equal(projected[0].properties.participants[0].sttConfigID, 1)
     assert.equal(projected[0].properties.participants[0].ttsConfigID, 2)
   } finally { await vite.close(); globalThis.window = previousWindow }
 })

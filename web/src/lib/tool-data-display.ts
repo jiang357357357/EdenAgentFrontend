@@ -7,6 +7,7 @@ const fieldLabels = new Map([
   ["message", "消息"], ["result", "结果"], ["results", "结果列表"], ["status", "状态"],
   ["stdout", "标准输出（stdout）"], ["stderr", "标准错误（stderr）"],
   ["exitCode", "退出码"], ["exit_code", "退出码"], ["error", "错误"],
+  ["checkEnvironment", "环境自检"], ["wslLogin", "加载 WSL 登录配置"], ["timeoutSeconds", "超时秒数"],
 ])
 
 export function toolFieldLabel(name: string): string {

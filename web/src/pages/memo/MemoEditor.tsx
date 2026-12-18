@@ -1,5 +1,6 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react"
-import { Check, LoaderCircle, X } from "lucide-react"
+import { PanelDialog } from '../../components/feedback/PanelDialog'
+import type { Dispatch, SetStateAction } from "react"
+import { Check, LoaderCircle, NotebookPen } from "lucide-react"
 import type { ApiMemo } from "../../lib/agent-client"
 import {
   fieldClass,
@@ -36,64 +37,29 @@ export function MemoEditor({
   onClose,
   onSave,
 }: MemoEditorProps) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleInput = useRef<HTMLInputElement>(null)
-  const reminderInput = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const element = dialog.current!
-    if (!element.open) element.showModal()
-    ;(focusReminder ? reminderInput.current : titleInput.current)?.focus()
-    return () => {
-      if (element.open) element.close()
-    }
-  }, [open, focusReminder])
   const patch = <K extends keyof MemoForm>(key: K, value: MemoForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
+  if (!open) return null
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="memo-editor-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        if (!saving) onClose()
-      }}
-      className="m-auto max-h-[90dvh] w-[min(54rem,94vw)] max-w-none overflow-hidden rounded-2xl border border-border bg-card p-0 text-text shadow-2xl backdrop:bg-scrim/65"
-    >
-      {open && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            onSave()
-          }}
-          className="flex max-h-[90dvh] flex-col"
-        >
-          <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-4">
-            <div>
-              <h2 id="memo-editor-title" className="text-lg font-semibold">
-                {memo ? "编辑备忘" : "新建备忘"}
-              </h2>
-              <p className="mt-1 text-xs text-text-muted">写下内容，也可以为它安排一个时间。</p>
-            </div>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={onClose}
-              aria-label="关闭编辑"
-              className="rounded-lg p-2 text-text-muted hover:bg-surface-hover disabled:opacity-50"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </header>
+    <PanelDialog closeOnBackdrop={false} title={memo ? "编辑备忘" : "新建备忘"} icon={NotebookPen} closeLabel="关闭编辑"
+      onClose={onClose} dismissible={!saving} size="wide" layout="form">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSave()
+        }}
+        className="flex min-h-0 flex-col"
+      >
+        <div className="surface-scrollbars min-h-0 overflow-y-auto overscroll-contain">
           <fieldset
             disabled={saving}
-            className="surface-scrollbars grid min-h-0 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,1fr)_14rem]"
+            className="grid min-w-0 grid-cols-1 gap-5 p-5 md:grid-cols-[minmax(0,1fr)_14rem]"
           >
             <div className="min-w-0">
               <label className="grid gap-2 text-xs text-text-muted">
                 标题
                 <input
-                  ref={titleInput}
+                  data-initial-focus={!focusReminder || undefined}
                   required
                   maxLength={1000}
                   value={form.title}
@@ -161,7 +127,7 @@ export function MemoEditor({
               <label className="grid gap-2 text-xs text-text-muted">
                 提醒时间
                 <input
-                  ref={reminderInput}
+                  data-initial-focus={focusReminder || undefined}
                   type="datetime-local"
                   value={form.remindAt}
                   onChange={(event) => patch("remindAt", event.target.value)}
@@ -191,25 +157,25 @@ export function MemoEditor({
               </label>
             </aside>
           </fieldset>
-          {error && (
-            <p
-              role="alert"
-              className="mx-5 mb-4 rounded-lg border border-danger/30 bg-danger-dim px-3 py-2 text-sm text-danger"
-            >
-              {error}
-            </p>
-          )}
-          <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-4">
-            <button type="button" disabled={saving} onClick={onClose} className={secondaryButton}>
-              取消
-            </button>
-            <button type="submit" disabled={saving} className={primaryButton}>
-              {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              {saving ? "正在保存" : "保存备忘"}
-            </button>
-          </footer>
-        </form>
-      )}
-    </dialog>
+        </div>
+        {error && (
+          <p
+            role="alert"
+            className="mx-5 mb-4 rounded-lg border border-danger/30 bg-danger-dim px-3 py-2 text-sm text-danger"
+          >
+            {error}
+          </p>
+        )}
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-border bg-card px-5 py-4">
+          <button type="button" disabled={saving} onClick={onClose} className={secondaryButton}>
+            取消
+          </button>
+          <button type="submit" disabled={saving} className={primaryButton}>
+            {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            {saving ? "正在保存" : "保存备忘"}
+          </button>
+        </footer>
+      </form>
+    </PanelDialog>
   )
 }

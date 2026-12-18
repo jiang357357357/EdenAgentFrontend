@@ -6,7 +6,7 @@ import { ToolOutput } from "../message/ToolOutput"
 import type { DialogSegment } from "./types"
 
 interface ChatDialogPanelProps {
-  assistantName: string
+  actorName: string
   currentOutput?: DialogSegment
   fontRatio: number
   onAdvance: () => void
@@ -15,7 +15,7 @@ interface ChatDialogPanelProps {
 }
 
 export function ChatDialogPanel({
-  assistantName,
+  actorName,
   currentOutput,
   fontRatio,
   onAdvance,
@@ -86,7 +86,7 @@ export function ChatDialogPanel({
           )}
         </div>
       ) : (
-        <span className="text-text">{assistantName}正在回复…</span>
+        <span className="text-text">{actorName}正在回复…</span>
       )}
     </div>
   )

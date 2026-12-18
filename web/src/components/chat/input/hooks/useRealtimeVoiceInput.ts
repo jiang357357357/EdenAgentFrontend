@@ -282,6 +282,13 @@ export function useRealtimeVoiceInput({
       },
       onError: (error) => {
         if (voiceGenerationRef.current !== generation || voiceServiceRef.current !== service) return
+        // The STT service closes itself after an error. Detach it before a retry
+        // so its final status cannot overwrite the next call's microphone state.
+        voiceGenerationRef.current += 1
+        voiceServiceRef.current = null
+        voiceStartedAtRef.current = null
+        setVoiceStatus("idle")
+        setVoiceLevel(0)
         halfDuplexActiveRef.current = false
         setHalfDuplexActive(false)
         setHalfDuplexPaused(false)

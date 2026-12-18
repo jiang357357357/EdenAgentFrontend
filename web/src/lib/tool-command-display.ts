@@ -10,6 +10,8 @@ export interface ToolCommandDisplay {
   stdout?: string
   stderr?: string
   duration_ms?: number
+  timeoutMs?: number
+  timeoutWarning?: string
   truncated?: boolean
   captured_chars?: number
   rawOutput?: string
@@ -40,14 +42,24 @@ export function toolCommandDisplay(tool: ToolCall): ToolCommandDisplay | undefin
     const details = record(tool.details)
     return details ? legacyDisplay(details) : undefined
   }
-  if (!tool.output) return undefined
-  const display = toolDataDisplay(tool.output)
-  const result = display.parsed ? record(display.value) : undefined
+  const rawOutput = tool.error || tool.output
+  if (!rawOutput) return undefined
+  const display = toolDataDisplay(rawOutput)
+  const envelope = display.parsed ? record(display.value) : undefined
+  const result = envelope?.outcome === "unknown" ? record(envelope.result) : envelope
   if (!result || typeof result.stdout !== "string" || typeof result.stderr !== "string") return undefined
+  if (result.timedOut === true && result.exitCode === null && typeof result.timeoutMs === "number" && result.timeoutMs > 0) {
+    return {
+      stdout: result.stdout, stderr: result.stderr, timeoutMs: result.timeoutMs,
+      timeoutWarning: typeof result.error === "string" && result.error !== "Process time limit exceeded" ? result.error : undefined,
+      truncated: result.outputTruncated === true, rawOutput,
+    }
+  }
+  if (tool.error) return undefined
   const exitCode = finiteNumber(result.exitCode)
   if (exitCode === undefined) return undefined
   return {
     stdout: result.stdout, stderr: result.stderr, exit_code: exitCode,
-    truncated: result.outputTruncated === true, rawOutput: tool.output,
+    truncated: result.outputTruncated === true, rawOutput,
   }
 }

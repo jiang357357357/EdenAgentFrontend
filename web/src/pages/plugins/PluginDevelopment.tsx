@@ -1,6 +1,8 @@
 import { PluginDraftHelp } from './PluginDraftHelp'
 import { PluginHistory } from "./PluginHistory"
 import { useEffect, useState } from 'react'
+import { FileWarning } from 'lucide-react'
+import { ConfirmDialog } from '../../components/feedback/ActionDialog'
 import { useDocumentRegistration } from '../../components/workbench/document-lifecycle'
 import { usePluginDevelopment, type PluginDraftSummary, type PluginVersionSummary } from '../../lib/plugin-development'
 
@@ -24,7 +26,12 @@ export function PluginDevelopment({ onChanged }: { onChanged: () => Promise<void
     finally { setBusy(false) }
   }
   const edited = () => { setDirty(true); setSaved(false); setRevision(''); setResult('') }
-  const canReplace = () => !dirty || window.confirm('编辑器有未保存修改，确认放弃这些修改并替换内容？可先导出草稿备份。')
+  const [replacement, setReplacement] = useState<() => void>()
+  function replaceEditor(apply: () => void) {
+    if (busy || replacement) return
+    if (dirty) setReplacement(() => apply)
+    else apply()
+  }
   async function saveDraft() {
     if (busy) throw new Error('插件操作尚未完成，请稍后保存。')
     if (!manifest || !source) throw new Error('请填写插件清单与源码后保存。')
@@ -40,7 +47,7 @@ export function PluginDevelopment({ onChanged }: { onChanged: () => Promise<void
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   async function importDraft(file?: File) {
-    if (!file || busy || !canReplace()) return
+    if (!file || busy) return
     setBusy(true); setError('')
     try {
       if (file.size > 1024 * 1024) throw new Error('草稿备份超过 1 MiB')
@@ -53,19 +60,27 @@ export function PluginDevelopment({ onChanged }: { onChanged: () => Promise<void
   return <section className="mb-6 rounded-xl border border-border bg-card p-4">
     <h2 className="font-medium">插件开发与版本</h2>
     <p className="mt-1 text-xs text-text-muted">编辑清单与 TypeScript 源码。保存、验证、运行测试、安装分别操作；验证与声明测试绑定已保存草稿修订；安装要求该构建版本已有成功测试记录。</p>
-    <PluginDraftHelp onTemplate={(nextManifest, nextSource) => {
-      if (busy || !canReplace()) return
+    {replacement && <ConfirmDialog title="放弃未保存的修改？" icon={FileWarning} danger
+      message="新内容将替换当前编辑内容。要保留修改，请先取消并导出草稿。"
+      action="放弃并替换" onSubmit={replacement} onClose={() => setReplacement(undefined)} />}
+    <PluginDraftHelp onTemplate={(nextManifest, nextSource) => replaceEditor(() => {
       setId(''); setManifest(nextManifest); setSource(nextSource); setDraftRevision(null); edited()
-    }} />
+    })} />
     <div className="mt-3 flex flex-wrap gap-2">
       <select aria-label="选择插件草稿" disabled={busy} value={id} onChange={event => {
-        if (!canReplace()) return
-        const selected = event.target.value; setDirty(false); setId(selected); setDraftRevision(null); setRevision(''); setSaved(false); setManifest(''); setSource('')
-        if (selected) void run(async () => { const draft = await api.read(selected); setManifest(JSON.stringify(draft.manifest, null, 2)); setSource(draft.source); setDraftRevision(draft.draftRevision ?? null); setSaved(true); setDirty(false); return { loaded: selected } })
+        const selected = event.target.value
+        replaceEditor(() => {
+          setDirty(false); setId(selected); setDraftRevision(null); setRevision(''); setSaved(false); setManifest(''); setSource('')
+          if (selected) void run(async () => { const draft = await api.read(selected); setManifest(JSON.stringify(draft.manifest, null, 2)); setSource(draft.source); setDraftRevision(draft.draftRevision ?? null); setSaved(true); setDirty(false); return { loaded: selected } })
+        })
       }} className="rounded border px-2 py-1 text-sm">
         <option value="">新建草稿</option>{drafts.map(draft => <option key={draft.id} value={draft.id}>{draft.name} · {draft.version}</option>)}
       </select>
-      <label className="rounded border px-3 py-1 text-sm">导入编辑备份<input type="file" accept="application/json,.json" disabled={busy} className="block max-w-48" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void importDraft(file) }} /></label>
+      <label className="rounded border px-3 py-1 text-sm">导入编辑备份<input type="file" accept="application/json,.json" disabled={busy} className="block max-w-48" onChange={event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (file) replaceEditor(() => { void importDraft(file) })
+      }} /></label>
       <button disabled={busy || (!manifest && !source)} onClick={exportDraft} className="rounded border px-3 py-1 text-sm">导出编辑内容</button>
       <button disabled={busy} onClick={() => void run(refresh)} className="rounded border px-3 py-1 text-sm">刷新草稿</button>
     </div>

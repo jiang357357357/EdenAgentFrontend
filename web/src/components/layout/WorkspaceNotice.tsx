@@ -12,8 +12,8 @@ const explanations = {
 export function WorkspaceNotice({ state, onRetry, onChoose, onUseDefault }: {
   state: WorkspaceExplorerState
   onRetry(): void
-  onChoose(): void
-  onUseDefault(): void
+  onChoose?(): void
+  onUseDefault?(): void
 }) {
   const { info, error, busy } = state
   if (!error && (!info || info.status === "ready")) return null
@@ -24,8 +24,8 @@ export function WorkspaceNotice({ state, onRetry, onChoose, onUseDefault }: {
     description={reason}
     actions={<>
       <button type="button" className={noticeActionClass} onClick={onRetry} disabled={busy || state.loading}>重新读取</button>
-      <button type="button" className={noticeActionClass} onClick={onChoose} disabled={busy}>重新选择文件夹</button>
-      {info?.defaultPath ? <button type="button" className={noticeActionClass} onClick={onUseDefault} disabled={busy}>回到默认工作区</button> : null}
+      {onChoose && <button type="button" className={noticeActionClass} onClick={onChoose} disabled={busy}>重新选择文件夹</button>}
+      {onUseDefault && info?.defaultPath ? <button type="button" className={noticeActionClass} onClick={onUseDefault} disabled={busy}>回到默认工作区</button> : null}
     </>}>
     {info?.path ? <p className="break-all text-xs leading-relaxed text-text-muted">原路径：{info.path}</p> : null}
     {error && error !== reason ? <p className="mt-1 break-words text-xs leading-relaxed text-text-muted">{error}</p> : null}

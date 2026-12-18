@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Workbench } from './Workbench'
 import { useChatWorkbench } from './use-chat-workbench'
+import { useSessionProjects } from './use-session-projects'
 import { SessionChatEditor } from './SessionChatEditor'
 import { ActivityRail, Sidebar } from '../layout'
 import { CharacterPanel } from '../character'
@@ -13,11 +14,12 @@ import type { ChatPageProps } from '../../pages/chat/chat-page-props'
 import { ChatConversation } from '../../pages/chat/ChatConversation'
 import type { ChatParticipantSelection } from './application-pages'
 export function AgentWorkbench(props: ChatPageProps) {
-  const {sessions,activeSessionId,currentUser,assistant,assistantError,activeCharacterAction,isThinking,backgroundPreference,backgroundImageUrl,appearancePreference,onSelectSession,onNewSession,applicationPage,onOpenPlugins,onDeleteSession,onRenameSession,onArchiveSession,onPinSession,onOpenAssistantSwitcher,onOpenSelfAwake,onOpenAllSessions,onOpenMemo,onOpenSkills,onOpenConnectors,onOpenConfiguration,onLogout,onOpenSettings,onOpenSharedWorkspace,sidebarActivity,onSidebarActivityChange,activePendingPermissions,onPermissionReply}=props
+  const {sessions,activeSessionId,currentUser,assistant,assistantError,activeCharacterAction,isThinking,backgroundPreference,backgroundImageUrl,appearancePreference,onSelectSession,onNewSession,applicationPage,onOpenPlugins,onDeleteSession,onRenameSession,onArchiveSession,onPinSession,onOpenAssistantSwitcher,onOpenSelfAwake,onOpenAllSessions,onOpenMemo,onOpenSkills,onOpenConnectors,onOpenConfiguration,onLogout,onOpenSettings,onOpenSharedWorkspace,activePendingPermissions,onPermissionReply}=props
   const [characterEditing,setCharacterEditing]=useState(false)
   const [sidebarPanelOpen, setSidebarPanelOpen] = useState(false)
   const closeSidebarPanel = useCallback(() => setSidebarPanelOpen(false), [])
   const workbench=useChatWorkbench({account:String(currentUser?.id??'local'),sessionId:activeSessionId,sessions,onSelectSession,onNewSession,onShowChat:()=>applicationPage?.onChange('chat')})
+  const projects = useSessionProjects(props.defaultParticipantID, workbench.openSession, props.onMoveSessionToProject)
   const [chatSelections, setChatSelections] = useState<Record<string, ChatParticipantSelection>>({})
   const registerChatSelection = useCallback((selection: ChatParticipantSelection) => {
     const id = selection.documentId
@@ -29,12 +31,10 @@ export function AgentWorkbench(props: ChatPageProps) {
       return next
     })
   }, [])
-  const { active, focused } = workbench.state
+  const { active } = workbench.state
   const page = applicationPage?.id ?? 'chat'
-  const activeActivity = page === 'chat' ? (active.application ? undefined : sidebarActivity)
-    : page === 'shared-workspace' ? 'files' : page
-  const focusedDocumentId = active.application ?? active[focused]
-  const chatSelection = focusedDocumentId ? chatSelections[focusedDocumentId] : undefined
+  const activeActivity = page === 'chat' ? (active.application ? undefined : 'sessions') : page
+  const chatSelection = chatSelections[workbench.current.id]
   useEffect(()=>{
     if(!workbench.state.tabs.some(tab=>tab.kind==='page'&&tab.page==='character'))setCharacterEditing(false)
   },[workbench.state.tabs])
@@ -60,7 +60,7 @@ export function AgentWorkbench(props: ChatPageProps) {
         } as React.CSSProperties
       }
     >
-      <Workbench state={workbench.state} dispatch={workbench.dispatch} sessionId={activeSessionId} running={isThinking}
+      <Workbench state={workbench.state} dispatch={workbench.dispatch} sessionId={workbench.current.sessionId} running={isThinking}
         applicationPage={applicationPage} chatSelection={chatSelection}
         appearanceControl={<BackgroundControls
           value={backgroundPreference}
@@ -80,22 +80,21 @@ export function AgentWorkbench(props: ChatPageProps) {
           editing:characterEditing,onToggleEditing:()=>{setCharacterEditing(!characterEditing);if(!characterEditing)workbench.openPortrait()},
           onShowPortrait:()=>{setCharacterEditing(false);workbench.openPortrait()}}}
         onSelect={workbench.select} onNewChat={workbench.newChat} onOpenPlugin={workbench.openPlugin} onManagePlugins={onOpenPlugins}
-        onOpenPage={page=>applicationPage?.onChange(page)} error={workbench.error} onRetry={workbench.retry} hydrated={workbench.ready} storageKey={workbench.storageKey}
-        renderChat={(tab, focused) => <SessionChatEditor key={tab.id} tab={tab} focused={focused} base={props}
-          onSessionCreated={workbench.bindSession} registerChatSelection={registerChatSelection}
-          onOpenSessionAssistantSwitcher={() => { workbench.select(tab.id); props.onOpenSessionAssistantSwitcher() }} />}
+        onOpenFile={workbench.openFile}
+        workspaceActions={{isProject:id=>!!sessions.find(session=>session.id===id)?.projectId,
+          onSelect:workbench.openSession,onChanged:workbench.resetFiles}}
+        onOpenSharedWorkspace={scope=>{ closeSidebarPanel(); onOpenSharedWorkspace(scope) }}
+        onOpenPage={page=>applicationPage?.onChange(page)} error={workbench.error} onRetry={workbench.retry} hydrated={workbench.ready} storageKey={workbench.storageKey} documentStore={workbench.documentStore}
+        onRestoreDraft={workbench.openView}
+        renderConversation={(conversation,focused)=><SessionChatEditor conversation={conversation}
+                focused={focused} base={{ ...props, onNewSession: workbench.newChat }}
+                onSessionCreated={workbench.bindSession} registerChatSelection={registerChatSelection}
+                onOpenSessionAssistantSwitcher={props.onOpenSessionAssistantSwitcher} />}
         portrait={<CharacterPanel showEmpty editing={characterEditing} assistant={assistant} assistantError={assistantError} activeAction={activeCharacterAction}
           onConfigure={()=>{if(getStoredRuntimeOrigin()==='local'&&props.onOpenCharacterConfiguration)props.onOpenCharacterConfiguration('visual');else onOpenAssistantSwitcher()}} />}
-        activityRail={(showEditors, sidebarCollapsed) => {
-          const openSidebar = (activity: 'sessions' | 'files') => {
-            onSidebarActivityChange(activity)
-            setSidebarPanelOpen(sidebarCollapsed)
-            showEditors()
-          }
-          return <ActivityRail
+        activityRail={(showEditors, revealSidebar) => <ActivityRail
             active={activeActivity}
-            onOpenFiles={() => openSidebar('files')}
-            onOpenSessions={() => openSidebar('sessions')}
+            onOpenSessions={() => { setSidebarPanelOpen(!revealSidebar()); showEditors() }}
             onOpenAllSessions={onOpenAllSessions}
             onOpenRoles={onOpenAssistantSwitcher}
             onOpenSelfAwake={onOpenSelfAwake}
@@ -106,21 +105,18 @@ export function AgentWorkbench(props: ChatPageProps) {
             onOpenSettings={onOpenSettings}
             onLogout={onLogout}
             logoutLabel={getStoredRuntimeOrigin() === "local" ? "返回世界选择" : "退出登录"}
-          />
-        }}
+          />}
         sidebar={<Sidebar
+        key={projects.revision}
+        projectControls={projects}
         sessions={sessions}
-        activeId={activeSessionId}
+        activeId={workbench.current.sessionId}
         onSelect={workbench.openSession}
         onDelete={onDeleteSession}
         onRename={onRenameSession}
         onArchive={onArchiveSession}
         onPin={onPinSession}
         onNewSession={workbench.newChat}
-        onOpenFile={workbench.openFile}
-        onWorkspaceChanged={workbench.resetFiles}
-        onOpenSharedWorkspace={onOpenSharedWorkspace}
-        activity={sidebarActivity}
         panelOpen={sidebarPanelOpen}
         onClosePanel={closeSidebarPanel}
       />}
@@ -129,7 +125,7 @@ export function AgentWorkbench(props: ChatPageProps) {
       </Workbench>
       {activePendingPermissions.length > 0 && typeof document !== "undefined"
         ? createPortal(
-            <section aria-label="待处理权限请求" className="fixed left-3 top-14 z-[9999] grid max-h-[45vh] w-[calc(100%-1.5rem)] max-w-md gap-3 overflow-y-auto">
+            <section aria-label="待处理权限请求" className="eden-approvals surface-scrollbars fixed left-2 top-12 z-[9999] grid max-h-[min(70dvh,calc(100dvh-4rem))] w-[calc(100%-1rem)] max-w-md gap-3 overflow-y-auto p-1">
               {activePendingPermissions.map((request) => (
                 <PermissionRequestCard
                   key={request.id}

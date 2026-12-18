@@ -3,7 +3,7 @@ import type { PetDialogSegmentInput } from "../../../lib/pet-dialog-segments"
 import type { MessageData, PendingPermission, PendingQuestion, PromptAttachment } from "../../../types"
 
 export interface DesktopPetChatBubbleProps {
-  assistantName: string
+  actorName: string
   sessionId?: string
   sttConfigId?: number | null
   ttsConfigId?: number | null

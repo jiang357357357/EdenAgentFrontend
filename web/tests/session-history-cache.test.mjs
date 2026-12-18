@@ -28,9 +28,28 @@ function page(id, prefix, count = 50) {
   })), hasMore: true, nextCursor: `${prefix}-cursor` }
 }
 
+test('workspace project moves clear membership and stale snapshots cannot restore it', async () => {
+  const { hydrateSessionList } = await vite.ssrLoadModule('/src/lib/session-reducer.ts')
+  const snapshot = (projectId, projectRevision) => ({
+    id: 'moving', title: 'moving', projectId, projectRevision, time: { created: 1, updated: 2 },
+  })
+  const event = (projectId, projectRevision) => applyRuntimeEvent({
+    type: 'workspace.changed', properties: { sessionID: 'moving', projectId, projectRevision },
+  })
+  let state = runtimeReducer(initialRuntimeState, hydrateSessionList([snapshot('project-a', '1')], false))
+  state = runtimeReducer(state, event('project-b', '2'))
+  assert.equal(state.sessions.moving.projectId, 'project-b')
+  state = runtimeReducer(state, event(null, '3'))
+  state = runtimeReducer(state, hydrateSessionList([snapshot('project-b', '2')], false))
+  state = runtimeReducer(state, event('project-a', '1'))
+  assert.equal(state.sessions.moving.projectId, undefined)
+  assert.equal(state.sessions.moving.projectRevision, '3')
+  assert.equal(createSessionSummarySelector()(state)[0].projectId, undefined)
+})
+
 test('inactive LRU payloads are bounded while all session identities and bindings remain', () => {
   const sessions = Array.from({ length: 12 }, (_, index) => session(String(index), { historyLastUsed: Date.now() - index * 1000,
-    participants: [{ assistantID: index, assistantName: `assistant ${index}` }] }))
+    participants: [{ actorId: index, actorName: `assistant ${index}` }] }))
   const source = stateWith(...sessions), next = pruneSessionHistories(source)
   assert.equal(Object.values(next.sessions).filter(item => item.messageOrder.length).length, 5)
   assert.equal(Object.keys(next.sessions).length, 12)

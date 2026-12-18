@@ -10,7 +10,7 @@ export function RawOutput({ content }: { content: string }) {
         <Code2 className="h-[1.65vh] w-[1.65vh]" />
         原始输出
       </summary>
-      <pre className="max-h-[32vh] overflow-auto whitespace-pre-wrap border-t border-border px-[1.2vh] py-[0.8vh] font-mono text-[1.34vh] leading-[1.6] text-text">
+      <pre data-workbench-text-scope="" className="max-h-[32vh] overflow-auto whitespace-pre-wrap border-t border-border px-[1.2vh] py-[0.8vh] font-mono text-[1.34vh] leading-[1.6] text-text">
         {content}
       </pre>
     </details>

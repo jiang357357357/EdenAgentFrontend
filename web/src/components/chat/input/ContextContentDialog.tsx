@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { SessionPanelDialog } from '../SessionPanelDialog'
+import { PanelDialog } from '../../feedback/PanelDialog'
+import { FileText } from 'lucide-react'
 import { useScopedRpc } from '../../../lib/use-scoped-rpc'
 import type { RpcMethodMap } from '../../../lib/rpc-contracts'
 
@@ -27,7 +28,7 @@ export function ContextContentDialog({ sessionId, draft, onClose }: { sessionId?
   const snapshot = object(request?.payload)
   const payload = object(snapshot.payload)
   const sections = contextSections(snapshot)
-  return <SessionPanelDialog title="当前上下文" onClose={onClose}>
+  return <PanelDialog icon={FileText} title="当前上下文" onClose={onClose}>
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <p className="text-text-muted">展示最近一次模型请求中的上下文。未发送的输入单独列出；后续回复和修改会在下一次请求中体现。</p>
@@ -38,7 +39,7 @@ export function ContextContentDialog({ sessionId, draft, onClose }: { sessionId?
       {!loading && !error && requests.length === 0 && <p>尚无模型请求，发送消息后可查看实际上下文。</p>}
       {requests.length > 1 && <label className="block">角色请求
         <select className="ml-2 rounded border border-border bg-card p-2" value={selected} onChange={event => setSelected(event.target.value)}>
-          {requests.map(item => { const data = object(item.payload), actor = object(data.actor); return <option key={item.id} value={item.id}>{String(actor.assistantName ?? actor.assistantID ?? '默认角色')} · {String(data.model ?? '')}</option> })}
+          {requests.map(item => { const data = object(item.payload), actor = object(data.actor); return <option key={item.id} value={item.id}>{String(actor.actorName ?? actor.actorId ?? '默认角色')} · {String(data.model ?? '')}</option> })}
         </select>
       </label>}
       {request && <>
@@ -51,7 +52,7 @@ export function ContextContentDialog({ sessionId, draft, onClose }: { sessionId?
       </>}
       {draft && <Content title="当前输入文字（未发送）" value={draft} />}
     </div>
-  </SessionPanelDialog>
+  </PanelDialog>
 }
 
 function Content({ title, value }: { title: string; value: unknown }) {

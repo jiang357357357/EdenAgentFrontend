@@ -9,7 +9,8 @@ export type InstalledSkill = {
   skillName: string
   displayName: string
   description: string
-  scope: "system" | "user" | "project"
+  scope: "system" | "user" | "project" | "role" | "session" | "channel"
+  standalone?: boolean
   sourceType: "builtin" | "local" | "git" | "archive" | "marketplace" | "generated"
   sourceUri?: string
   sourceRef?: string
@@ -21,7 +22,10 @@ export type InstalledSkill = {
   discovered?: boolean
   available: boolean
   tools?: string[]
+  codeToolNames?: string[]
   profiles?: string[]
+  channels?: SkillInfo['channels']
+  scopeMismatch?: SkillInfo['scopeMismatch']
   permissions?: string[]
   modelInvocable?: boolean
   defaultPrompt?: string
@@ -51,6 +55,7 @@ export type SkillPreview = {
   source: { type: "local" | "git"; uri: string; ref: string; subpath: string }
   tools: string[]
   profiles: string[]
+  channels?: SkillInfo['channels']
   modelInvocable: boolean
   contentHash: string
   fileCount: number
@@ -69,7 +74,7 @@ async function listSkills() {
 function mapSkillInfo(skill: SkillInfo): InstalledSkill {
   const sourceType = (["builtin", "local", "git", "archive", "marketplace", "generated"] as const)
     .find((value) => value === skill.sourceType) ?? "local"
-  const scope = (["system", "user", "project"] as const).find((value) => value === skill.scope) ?? "user"
+  const scope = (["system", "user", "project", "role", "session", "channel"] as const).find((value) => value === skill.scope) ?? "user"
   const manifest = skill.manifest && typeof skill.manifest === "object" && !Array.isArray(skill.manifest)
     ? skill.manifest as Record<string, JsonValue>
     : {}
@@ -78,6 +83,7 @@ function mapSkillInfo(skill: SkillInfo): InstalledSkill {
     : {}
   return {
     id: skill.name,
+    standalone: skill.standalone,
     workspaceRoot: typeof manifest.workspaceRoot === "string" ? manifest.workspaceRoot : "",
     skillName: skill.name,
     displayName: skill.displayName || skill.name,
@@ -94,7 +100,10 @@ function mapSkillInfo(skill: SkillInfo): InstalledSkill {
     discovered: skill.manifest.discovered === true,
     available: skill.available,
     tools: skill.tools,
+    codeToolNames: skill.codeTools?.map(tool => tool.name),
     profiles: skill.profiles,
+    channels: skill.channels,
+    scopeMismatch: skill.scopeMismatch,
     permissions: skill.permissions,
     modelInvocable: skill.modelInvocable,
     defaultPrompt: skill.defaultPrompt,
@@ -135,6 +144,7 @@ function inspectSkill(input: {
     },
     tools: preview.tools,
     profiles: preview.profiles,
+    channels: preview.channels,
     modelInvocable: preview.modelInvocable,
     contentHash: preview.contentHash,
     fileCount: Number(preview.fileCount),
@@ -149,19 +159,26 @@ async function installSkill(previewID: string, scope: 'user' | 'project' = 'user
   return mapSkillInfo(skill)
 }
 
+function mutationScope(expected?: InstalledSkill) {
+  if (!expected) return {}
+  return { ...(['system', 'user'].includes(expected.scope) ? {} : session),
+    expectedContentHash: expected.contentHash, expectedWorkspaceRoot: expected.workspaceRoot }
+}
+
 function setSkillEnabled(id: string, enabled: boolean, expected?: InstalledSkill) {
-  const params = { ...(expected?.scope === 'project' ? session : {}), name: id, enabled, ...(expected ? { expectedContentHash: expected.contentHash, expectedWorkspaceRoot: expected.workspaceRoot } : {}) }
+  const params = { ...mutationScope(expected), name: id, enabled }
   return rpcRequest("skill.enable", params).then(mapSkillInfo)
 }
 
 function uninstallSkill(id: string, expected?: InstalledSkill) {
-  const params = { ...(expected?.scope === 'project' ? session : {}), name: id, ...(expected ? { expectedContentHash: expected.contentHash, expectedWorkspaceRoot: expected.workspaceRoot } : {}) }
+  const params = { ...mutationScope(expected), name: id }
   return rpcRequest("skill.uninstall", params)
 }
 
   const refreshCatalog = () => rpcRequest('skill.refresh', session)
   const catalogStatus = () => rpcRequest('skill.catalog_status', session)
-  return { listSkills, getSkillDetails, inspectSkill, installSkill, setSkillEnabled, uninstallSkill, refreshCatalog, catalogStatus }
+  const listTools = () => rpcRequest('tool.list', session)
+  return { listSkills, listTools, getSkillDetails, inspectSkill, installSkill, setSkillEnabled, uninstallSkill, refreshCatalog, catalogStatus }
 }
 
 export const { listSkills, getSkillDetails, inspectSkill, installSkill, setSkillEnabled, uninstallSkill } = createSkillClient()

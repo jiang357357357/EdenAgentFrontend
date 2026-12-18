@@ -18,10 +18,10 @@ export function SharedWorkspaceManagement({ owner, busy, section }: {
     <h2 className="mb-5 text-base font-semibold">{labels[section]}</h2>
     {section === "conflicts" ? <SharedWorkspaceConflicts conflicts={state.conflicts} busy={busy} canWrite={canWrite}
       onResolve={(conflictId, strategy) => void owner.resolve(conflictId, strategy)} /> : null}
-    {section === "history" ? <SharedWorkspaceHistory files={state.files} versions={state.history} fileId={state.historyFileId}
+    {section === "history" ? <SharedWorkspaceHistory key={space?.id} files={state.files} versions={state.history} fileId={state.historyFileId}
       loading={state.historyLoading} busy={busy} canWrite={canWrite} onSelect={fileId => void owner.loadHistory(fileId)}
-      onRestore={(fileId, revision) => void owner.restore(fileId, revision)} /> : null}
-    {section === "members" ? <SharedWorkspaceMembers members={state.members} devices={state.memberDevices} busy={busy} canManage={space?.role === "owner"}
-      onSet={(deviceId, role) => void owner.setMember(deviceId, role)} onRemove={deviceId => void owner.removeMember(deviceId)} /> : null}
+      onRestore={(fileId, revision) => owner.restore(fileId, revision)} /> : null}
+    {section === "members" ? <SharedWorkspaceMembers key={space?.id} members={state.members} devices={state.memberDevices} busy={busy} canManage={space?.role === "owner"}
+      onSet={(deviceId, role) => void owner.setMember(deviceId, role)} onRemove={deviceId => owner.removeMember(deviceId)} /> : null}
   </section>
 }

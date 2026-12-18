@@ -38,6 +38,18 @@ test('both permission card variants preserve explicit decisions and only offer p
   }
 })
 
+test('custom tool approval shows local access, scope, code and examples before the decision', () => {
+  const html = render(PermissionRequestCard, { request: { ...permission, permission: 'shell.skill.author', patterns: ['increment'],
+    metadata: { action: 'create_tool', scope: 'role', target: 'private-root', tools: [{ name: 'increment', code: 'return input.n + 1',
+      tests: [{ input: { n: 1 }, expected: 2 }] }] } }, onReply: unexpectedReply })
+  assert.match(html, /创建工具并运行测试/)
+  assert.match(html, /当前角色/)
+  assert.match(html, /系统账号/)
+  assert.match(html, /return input.n \+ 1/)
+  assert.match(html, /expected/)
+  assert.doesNotMatch(html, /private-root/)
+})
+
 test('desktop permission explains cross-window task scope and keeps host identifiers out of the decision', () => {
   const html = render(PermissionRequestCard, { request: { ...permission, permission: 'desktop.control',
     patterns: ['Windows 当前交互桌面'], always: ['desktop'], metadata: { task: 'private-task-reference', scope: '本任务可操作其他应用窗口' } }, onReply: unexpectedReply })

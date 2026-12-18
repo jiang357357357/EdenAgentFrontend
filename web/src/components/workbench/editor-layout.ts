@@ -1,4 +1,5 @@
 export type EditorLayout = { type: 'group'; id: string } | { type: 'split'; id: string; axis: 'horizontal' | 'vertical'; ratio: number; children: [EditorLayout, EditorLayout] }
+export const sideEditorGroup = 'side-editor'
 export const editorGroups = (node: EditorLayout): string[] => node.type === 'group' ? [node.id] : node.children.flatMap(editorGroups)
 export function minimumEditorExtent(node: EditorLayout): {width:number;height:number} {
   if(node.type==='group')return {width:280,height:200}
@@ -6,9 +7,13 @@ export function minimumEditorExtent(node: EditorLayout): {width:number;height:nu
   return node.axis==='horizontal'?{width:first.width+second.width+4,height:Math.max(first.height,second.height)}
     :{width:Math.max(first.width,second.width),height:first.height+second.height+4}
 }
-export function splitEditor(node: EditorLayout, group: string, next: string, axis: 'horizontal' | 'vertical'): EditorLayout {
-  if (node.type === 'group') return node.id === group ? { type: 'split', id: `split:${next}`, axis, ratio: .5, children: [node, { type: 'group', id: next }] } : node
-  return { ...node, children: node.children.map(child => splitEditor(child, group, next, axis)) as [EditorLayout, EditorLayout] }
+export function splitEditor(node: EditorLayout, group: string, next: string, axis: 'horizontal' | 'vertical', before = false): EditorLayout {
+  if (node.type === 'group') {
+    if (node.id !== group) return node
+    const added: EditorLayout = { type: 'group', id: next }
+    return { type: 'split', id: `split:${next}`, axis, ratio: .5, children: before ? [added, node] : [node, added] }
+  }
+  return { ...node, children: node.children.map(child => splitEditor(child, group, next, axis, before)) as [EditorLayout, EditorLayout] }
 }
 export function resizeEditor(node: EditorLayout, id: string, ratio: number): EditorLayout {
   return node.type === 'group' ? node : { ...node, ratio: node.id === id ? Math.max(.15, Math.min(.85, ratio)) : node.ratio,

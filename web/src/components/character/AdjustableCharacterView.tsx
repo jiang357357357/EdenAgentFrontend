@@ -1,4 +1,4 @@
-import { CharacterPlacementContext } from './character-placement-context'
+import { CharacterPlacementContext, characterPlacementStyle, characterRotationLimit } from './character-placement-context'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { defaultCharacterPlacement as initial, readCharacterPlacement, writeCharacterPlacement } from './character-placement-storage'
@@ -6,7 +6,7 @@ import type { CharacterPlacement as Placement } from './character-placement-cont
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 function load(key: string) {
   try { return { placement: readCharacterPlacement(localStorage, key), error: '' } }
-  catch { return { placement: initial, error: '无法读取已保存的位置，请检查应用存储。' } }
+  catch { return { placement: initial, error: '无法读取已保存的立绘调整，请检查应用存储。' } }
 }
 
 export function AdjustableCharacterView({ storageKey, editing, children, nativeTransform = false }: {
@@ -21,7 +21,7 @@ export function AdjustableCharacterView({ storageKey, editing, children, nativeT
     currentPlacement.current = next
     // Persist in the input handler, before React rendering or window teardown.
     try { writeCharacterPlacement(localStorage, storageKey, next); setStorageError('') }
-    catch { setStorageError('位置未保存：应用存储不可用，重新打开后可能丢失。') }
+    catch { setStorageError('应用存储不可用，重新打开后可能丢失本次立绘调整。') }
     setPlacement(next)
   }, [storageKey])
   const overlay = useRef<HTMLDivElement>(null)
@@ -38,7 +38,7 @@ export function AdjustableCharacterView({ storageKey, editing, children, nativeT
     return () => element.removeEventListener('wheel', wheel)
   }, [editing, updatePlacement])
   return <div className="absolute inset-0 overflow-hidden">
-    <div className="absolute inset-0" style={nativeTransform ? undefined : { transform: `translate(${placement.x * 100}%, ${placement.y * 100}%) scale(${placement.scale})`, transformOrigin: '50% 50%' }}>
+    <div className="absolute inset-0" style={nativeTransform ? undefined : characterPlacementStyle(placement)}>
       <CharacterPlacementContext.Provider value={nativeTransform ? placement : null}>{children}</CharacterPlacementContext.Provider>
     </div>
     {storageError ? <p role="alert" className="absolute bottom-3 left-3 right-3 z-30 rounded border border-danger/30 bg-card p-2 text-sm text-danger">{storageError}</p> : null}
@@ -61,8 +61,19 @@ export function AdjustableCharacterView({ storageKey, editing, children, nativeT
         onPointerUp={event => { if (drag.current?.id === event.pointerId) { drag.current = null; event.currentTarget.releasePointerCapture(event.pointerId) } }}
         onPointerCancel={() => { drag.current = null }} onLostPointerCapture={() => { drag.current = null }}
       />
-      <div className="absolute left-3 right-3 top-3 z-30 flex items-center justify-between gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 text-sm shadow-sm">
-        <span>拖动调整位置 · 滚轮缩放 {Math.round(placement.scale * 100)}%</span>
+      <div className="absolute left-3 right-3 top-3 z-30 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 text-sm shadow-sm">
+        <span className="grow">拖动调整位置 · 滚轮缩放 {Math.round(placement.scale * 100)}%</span>
+        <label className="flex items-center gap-2 whitespace-nowrap">
+          <span>角度</span>
+          <input type="range" min={-characterRotationLimit} max={characterRotationLimit} step={1}
+            value={placement.rotationDegrees} aria-valuetext={`${placement.rotationDegrees} 度`}
+            className="h-6 w-24 cursor-ew-resize accent-accent"
+            onChange={event => {
+              const rotationDegrees = event.currentTarget.valueAsNumber
+              updatePlacement(current => ({ ...current, rotationDegrees }))
+            }} />
+          <span className="w-11 text-right tabular-nums" aria-hidden="true">{placement.rotationDegrees}°</span>
+        </label>
         <button type="button" onClick={() => updatePlacement(initial)} className="shrink-0 rounded border border-border px-2 py-1 hover:text-accent">重置</button>
       </div>
     </> : null}

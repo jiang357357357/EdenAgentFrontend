@@ -17,7 +17,7 @@ test("new conversations bind the authenticated Core current assistant", () => {
 })
 
 test("participant profiles are resolved before the durable session is created", () => {
-  assert.match(clientSource, /const participants = await resolveParticipants\(assistantIDs, identity\)/)
+  assert.match(clientSource, /const participants = await resolveParticipants\(characterIDs, identity\)/)
   assert.match(clientSource, /rpcRequestForOrigin\(origin, "session\.create", \{ title: "", participants, environment \}\)/)
   assert.match(participantSource, /profile: assistant == null \? null/)
 })

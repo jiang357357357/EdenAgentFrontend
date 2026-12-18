@@ -26,17 +26,17 @@ test("tracks planning, selected order, active beat, and completion", () => {
     },
     execution: {
       mode: "ensemble",
-      leadAssistantID: 1,
-      toolOwnerAssistantID: null,
+      leadActorId: 1,
+      toolOwnerActorId: null,
       observationStrategy: "independent",
     },
     beats: [
-      { assistantID: 1, intent: "先回应", speechAct: "respond", addressTo: "user" },
-      { assistantID: 2, intent: "接话", speechAct: "react", addressTo: "assistant:1", replyToBeat: 0 },
-      { assistantID: 1, intent: "收束", speechAct: "close", addressTo: "assistant:2", replyToBeat: 1 },
+      { actorId: 1, intent: "先回应", speechAct: "respond", addressTo: "user" },
+      { actorId: 2, intent: "接话", speechAct: "react", addressTo: "assistant:1", replyToBeat: 0 },
+      { actorId: 1, intent: "收束", speechAct: "close", addressTo: "assistant:2", replyToBeat: 1 },
     ],
   })
-  assert.deepEqual(run.beats.map((beat) => beat.assistantID), [1, 2, 1])
+  assert.deepEqual(run.beats.map((beat) => beat.actorId), [1, 2, 1])
   assert.equal(run.scene?.domain, "game")
   assert.equal(run.execution?.observationStrategy, "independent")
 
@@ -56,7 +56,7 @@ test("ignores speaker events from a stale plan", () => {
   const run = setCompanionDirectorPlan({
     planID: "current-plan",
     source: "model",
-    beats: [{ assistantID: 3, intent: "回应", speechAct: "respond", addressTo: "user" }],
+    beats: [{ actorId: 3, intent: "回应", speechAct: "respond", addressTo: "user" }],
   })
   const unchanged = applyCompanionSpeakerEvent(run, {
     planID: "stale-plan",
@@ -72,7 +72,7 @@ test("keeps a failed persisted director run failed when the session becomes idle
       planID: "failed-plan",
       userMessageID: "msg-user",
       source: "model",
-      beats: [{ assistantID: 1, intent: "回应", speechAct: "respond", addressTo: "user" }],
+      beats: [{ actorId: 1, intent: "回应", speechAct: "respond", addressTo: "user" }],
     }),
     status: "failed",
     error: "模型请求超时",

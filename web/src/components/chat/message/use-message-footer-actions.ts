@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { copyReplyText } from "../../../lib/reply-copy"
 
-export function useMessageFooterActions(text: string, onDelete?: () => Promise<void>, onReadText?: () => Promise<string>) {
+export function useMessageFooterActions(text: string, onReadText?: () => Promise<string>) {
   const [copied, setCopied] = useState(false)
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState("")
   const [confirming, setConfirming] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState("")
-  const copyingRef = useRef(false), deletingRef = useRef(false), mounted = useRef(true)
+  const copyingRef = useRef(false), mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => {
     if (!copied) return
@@ -34,22 +32,6 @@ export function useMessageFooterActions(text: string, onDelete?: () => Promise<v
     }
   }
 
-  const remove = async () => {
-    if (!confirming || deletingRef.current || !onDelete) return
-    deletingRef.current = true
-    setDeleting(true); setDeleteError("")
-    try {
-      await onDelete()
-      if (mounted.current) setConfirming(false)
-    } catch (error) {
-      if (mounted.current) setDeleteError(error instanceof Error ? error.message : "删除失败，请重试。")
-    } finally {
-      deletingRef.current = false
-      if (mounted.current) setDeleting(false)
-    }
-  }
-
-  return { copied, copying, copyError, copy, confirming, deleting, deleteError, remove,
-    requestDelete: () => { setDeleteError(""); setConfirming(true) },
-    cancelDelete: () => { if (!deletingRef.current) setConfirming(false) } }
+  return { copied, copying, copyError, copy, confirming,
+    requestDelete: () => setConfirming(true), cancelDelete: () => setConfirming(false) }
 }

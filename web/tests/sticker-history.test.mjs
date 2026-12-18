@@ -9,7 +9,7 @@ after(() => vite.close())
 const [client, state] = await Promise.all([vite.ssrLoadModule('/src/lib/agent-client.ts'), vite.ssrLoadModule('/src/lib/session-reducer.ts')])
 const sessionId = 'session'
 const event = (id, eventType, payload, seq, actor) => ({ id, sessionId, turnId: 'turn', eventType,
-  payload: { ...payload, ...(actor ? { actor: { assistantID: actor } } : {}) }, seq: String(seq), createdAt: 1000 + seq })
+  payload: { ...payload, ...(actor ? { actor: { actorId: actor } } : {}) }, seq: String(seq), createdAt: 1000 + seq })
 const message = (id, role, seq) => event(id, 'agent.message_end', { messageId: id, message: { role,
   content: [{ type: 'text', text: id }] } }, seq)
 const sticker = (id, seq, actor) => event(id, 'character.sticker.sent', { part: { stickerId: seq, characterId: 9,
@@ -58,7 +58,7 @@ test('interleaved actors own distinct stable sticker messages and never borrow a
   const runtime = live([one, two])
   for (const [id, actor] of [['one', 1], ['two', 2]]) {
     assertImage(runtime, id)
-    assert.equal(runtime.sessions[sessionId].messages[id].speaker.assistantID, actor)
+    assert.equal(runtime.sessions[sessionId].messages[id].speaker.actorId, actor)
   }
   assert.deepEqual(client.projectMessageEvents([one, two]).map(value => value.info.id), ['one', 'two'])
 })

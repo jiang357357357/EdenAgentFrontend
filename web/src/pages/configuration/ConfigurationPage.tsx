@@ -1142,7 +1142,7 @@ export function ConfigurationPage({
                 <div className="space-y-4">
                   <div className="grid gap-4 md:grid-cols-2">
                     <Field label="角色名称">
-                      <input value={character.name} maxLength={80} onChange={(event) => updateCharacter("name", event.target.value)} placeholder="本地助手" className="h-11 w-full rounded-lg border border-border bg-card px-3 text-sm outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/10" />
+                      <input value={character.name} maxLength={80} onChange={(event) => updateCharacter("name", event.target.value)} placeholder="本地角色" className="h-11 w-full rounded-lg border border-border bg-card px-3 text-sm outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/10" />
                     </Field>
                     <Field label="角色签名">
                       <input value={character.signature} maxLength={240} onChange={(event) => updateCharacter("signature", event.target.value)} placeholder="一句简短的自我介绍" className="h-11 w-full rounded-lg border border-border bg-card px-3 text-sm outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/10" />

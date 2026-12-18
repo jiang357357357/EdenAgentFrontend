@@ -3,6 +3,8 @@
 @import "./chat-workspace.css";
 @import "./workbench.css";
 @import "./question-form.css";
+@import "./components/feedback/action-dialog.css";
+@import "./components/feedback/popup.css";
 @plugin "@tailwindcss/typography";
 
 [data-page-loading] {
@@ -215,6 +217,39 @@
   --tw-prose-pre-bg: var(--color-code);
   --tw-prose-th-borders: var(--color-border);
   --tw-prose-td-borders: var(--color-border);
+}
+
+/* The scroll wrapper owns the outline. Draw each shared cell edge once. */
+.markdown-table {
+  --grid-line: 1px solid color-mix(in srgb, var(--color-text) 55%, var(--color-border));
+  border: var(--grid-line);
+  background: color-mix(in srgb, var(--color-card) 90%, transparent);
+}
+
+.markdown-table > table {
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.markdown-table :is(th, td) {
+  padding: 0.45em 0.75em;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+
+.markdown-table th {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+  font-weight: 600;
+  text-align: start;
+}
+
+.markdown-table td { border-top: var(--grid-line); }
+.markdown-table :is(th, td) + :is(th, td) { border-inline-start: var(--grid-line); }
+
+@media (hover: hover) {
+  .markdown-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 6%, transparent); }
 }
 
 /* Most interface typography uses viewport units. Component and conversation text

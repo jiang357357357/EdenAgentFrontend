@@ -269,7 +269,7 @@ function mapMessage(message: RuntimeMessage, sessionIsRunning: boolean): Message
     return {
       ...part,
       text: stripAssistantSpeakerPrefix(part.text, [
-        message.speaker?.assistantName,
+        message.speaker?.actorName,
         message.speaker?.characterName,
         "助手",
       ]),
@@ -383,7 +383,7 @@ function mapMessage(message: RuntimeMessage, sessionIsRunning: boolean): Message
     error: message.error
       ? message.role === "user" && message.deliveryState === "failed"
         ? {
-            title: "消息发送失败",
+            title: message.error.name === "TurnExecutionError" ? "执行中断" : "消息发送失败",
             message: message.error.message || "消息未能提交，请稍后重试。",
             detail: message.error.data?.message,
           }
@@ -415,7 +415,7 @@ function directorRunFromMessages(session: RuntimeSession): CompanionDirectorRun 
         (right.orchestration?.beatIndex ?? right.speaker?.beatIndex ?? 0),
     )
   const beats = planMessages.map((message) => ({
-    assistantID: message.speaker!.assistantID,
+    actorId: message.speaker!.actorId,
     intent: message.orchestration?.intent || "参与当前对话",
     speechAct: message.orchestration?.speechAct || "respond",
     addressTo: message.orchestration?.addressTo || "user",
@@ -452,6 +452,7 @@ function buildSessionView(session: RuntimeSession): Session {
     archived: session.archived ?? false,
     pinned: session.pinned ?? false,
     pinUpdatedAt: session.pinUpdatedAt ?? 0,
+    projectId: session.projectId,
     updatedAt: session.updatedAt,
     contextTokens: session.contextTokens,
     tokenBreakdown: session.tokenBreakdown,

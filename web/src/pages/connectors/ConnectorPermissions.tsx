@@ -1,3 +1,4 @@
+import { DangerButton } from '../../components/feedback/DangerButton'
 import type { ConnectorPermissionSnapshot as PermissionSnapshot } from '@eden/api'
 import { useEffect, useRef, useState } from 'react'
 import { rpcRequestForOrigin } from '../../lib/rpc-transport'
@@ -44,13 +45,18 @@ export function ConnectorPermissions({ id, revisionHint, onChanged }: { id: stri
       <p className="mt-2 break-all">{snapshot.worker.available ? `Worker SHA-256：${snapshot.worker.sha256}` : snapshot.worker.error ?? '缺少当前平台的有效 worker，请先安装制品。'}</p>
       <p className="mt-2">{snapshot.ready ? '必需权限已允许；连接状态请查看上方。' : '必需权限尚未就绪。'}</p>
       {snapshot.permissions.length === 0 && snapshot.worker.available && <p>此连接器未声明额外权限。</p>}
-      <button type="button" disabled={busy} onClick={() => void clear()} className="mt-2 rounded border px-3 py-1">清除全部历史授权并断开</button>
+      <DangerButton key={id} disabled={busy} heading="清除全部历史授权" action="清除并断开"
+        message="将清除此连接器的全部历史授权并断开连接。再次使用时需要重新授权。"
+        onConfirm={clear} className="mt-2 rounded border px-3 py-1">清除全部历史授权并断开</DangerButton>
       <ul className="mt-2 space-y-3">{snapshot.permissions.map(permission => <li key={permission.key} className="border-t pt-3">
         <p className="font-medium">{permission.capability} · {permission.required ? '必需' : '可选'}</p>
         <p>{permission.description}</p>
         <p className="break-all text-xs text-text-muted">资源：{permission.resolvedResource ?? '尚未配置'} · {permission.access}</p>
-        <button type="button" className="mt-2 rounded border px-3 py-1" disabled={busy || (!permission.allowed && (permission.resolvedResource === null || !snapshot.worker.available))}
-          onClick={() => void decide(permission.key, !permission.allowed)}>{permission.allowed ? '撤销允许' : '允许此权限'}</button>
+        {permission.allowed ? <DangerButton key={id} disabled={busy} heading="撤销连接器权限" action="确认撤销"
+          message={`撤销“${permission.capability}”权限后，连接器将停用。`} className="mt-2 rounded border px-3 py-1"
+          onConfirm={() => decide(permission.key, false)}>撤销允许</DangerButton>
+          : <button type="button" className="mt-2 rounded border px-3 py-1" disabled={busy || permission.resolvedResource === null || !snapshot.worker.available}
+            onClick={() => void decide(permission.key, true)}>允许此权限</button>}
       </li>)}</ul>
     </>}
   </section>

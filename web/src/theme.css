@@ -38,6 +38,11 @@
   --color-opening-sky: #06142c;
   --color-opening-ocean: #0c2d58;
   --color-opening-glow: #8ad8ff;
+  --color-call-night: #101934;
+  --color-call-dusk: #4b648e;
+  --color-call-wave: #aaf5ee;
+  --color-call-connected: #86ebbe;
+  --color-call-end: #e34651;
   --color-accent-active: #9685df;
 
   --font-serif: "Georgia", serif;

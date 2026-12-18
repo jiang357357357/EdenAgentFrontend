@@ -1,21 +1,23 @@
-import { ChevronDown, ChevronRight, File, FolderOpen } from "lucide-react"
+import { FileTreeRow } from './FileTreeControls'
 import { useEffect, useRef, useState } from "react"
 import { listWorkspaceDirectory, type WorkspaceEntry } from "../../lib/agent-client"
 import { NoticeCard, noticeActionClass } from "../feedback"
 
-export function WorkspaceFileTree({ sessionId, entry, depth = 0, onOpenFile, isCurrent, revision = 0 }: {
+export function WorkspaceFileTree({ sessionId, entry, depth = 0, onOpenFile, isCurrent, revision = 0, panel }: {
   sessionId: string
   entry: WorkspaceEntry
   depth?: number
   onOpenFile(entry: WorkspaceEntry): void
   isCurrent(): boolean
   revision?: number
+  panel: { filter: string; activePath?: string; reveal?: { path: string } }
 }) {
   const [open, setOpen] = useState(false)
   const [children, setChildren] = useState<WorkspaceEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const mounted = useRef(false)
+  const row = useRef<HTMLButtonElement>(null)
   const requestSequence = useRef(0)
   const observedRevision = useRef(revision)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; requestSequence.current++ } }, [])
@@ -39,6 +41,15 @@ export function WorkspaceFileTree({ sessionId, entry, depth = 0, onOpenFile, isC
     if (open) void read()
     else { requestSequence.current++; setChildren(null); setLoading(false) }
   }, [revision])
+  useEffect(() => {
+    const target = panel.reveal?.path
+    if (!target || !isCurrent()) return
+    if (target === entry.path) row.current?.scrollIntoView({ block: 'nearest' })
+    if (entry.type === 'directory' && (target === entry.path || target.startsWith(entry.path + '/') || target.startsWith(entry.path + '\\'))) {
+      setOpen(true)
+      void read()
+    }
+  }, [panel.reveal, entry.path])
   const toggle = async () => {
     if (!isCurrent()) return
     if (entry.type !== "directory") { onOpenFile(entry); return }
@@ -46,17 +57,16 @@ export function WorkspaceFileTree({ sessionId, entry, depth = 0, onOpenFile, isC
     setOpen(nextOpen)
     if (nextOpen && !children && !loading) await read()
   }
+  if (panel.filter && entry.type === 'file' && !entry.name.toLocaleLowerCase().includes(panel.filter)) return null
+  const selected = entry.path === (panel.reveal?.path ?? panel.activePath)
   return <div>
-    <button type="button" onClick={() => void toggle()} className="flex h-8 w-full items-center gap-1.5 truncate pr-2 text-left text-[clamp(14px,1.65vh,17px)] text-text-muted hover:bg-card hover:text-text" style={{ paddingLeft: `${0.55 + depth * 0.85}rem` }} title={entry.path}>
-      {entry.type === "directory" ? (open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />) : <span className="w-4 shrink-0" />}
-      {entry.type === "directory" ? <FolderOpen className="h-4 w-4 shrink-0 text-accent/80" /> : <File className="h-4 w-4 shrink-0" />}
-      <span className="truncate">{entry.name}</span>
-    </button>
+    <FileTreeRow buttonRef={row} name={entry.name} path={entry.path} depth={depth}
+      expanded={entry.type === 'directory' ? open : undefined} selected={selected} onClick={() => void toggle()} />
     {open ? <div>
       {loading ? <div className="py-1 text-xs text-text-muted" style={{ paddingLeft: `${2.4 + depth * 0.85}rem` }}>读取中…</div> : null}
       {error ? <NoticeCard tone="error" title="文件夹读取失败" description={error} className="my-1"
         actions={<button type="button" className={noticeActionClass} onClick={() => void read()} disabled={loading}>重新读取</button>} /> : null}
-      {children?.map(child => <WorkspaceFileTree key={child.path} sessionId={sessionId} entry={child} depth={depth + 1} onOpenFile={onOpenFile} isCurrent={isCurrent} revision={revision} />)}
+      {children?.map(child => <WorkspaceFileTree key={child.path} sessionId={sessionId} entry={child} depth={depth + 1} onOpenFile={onOpenFile} isCurrent={isCurrent} revision={revision} panel={panel} />)}
       {children?.length === 0 ? <div className="py-1 text-xs text-text-muted" style={{ paddingLeft: `${2.4 + depth * 0.85}rem` }}>空目录</div> : null}
     </div> : null}
   </div>

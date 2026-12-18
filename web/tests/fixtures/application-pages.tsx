@@ -24,9 +24,9 @@ export function ApplicationPagesAcceptance() {
         ? <SelfAwakePage onBack={()=>navigate('chat')}/> : <MemoPage onBack={()=>navigate('chat')} roleSessionId={sessionId}/>}}
       sessionId={sessionId} running={false} onSelect={workbench.select}
       onNewChat={workbench.newChat} onOpenPlugin={workbench.openPlugin} onOpenPage={navigate}
-      storageKey={workbench.storageKey} hydrated={workbench.ready} renderChat={()=> <Draft/>}
-      activityRail={showEditors=><ActivityRail active={page==='chat'?'sessions':page}
-        onOpenFiles={showEditors} onOpenSessions={showEditors} onOpenSelfAwake={()=>navigate('selfAwake')}
+      storageKey={workbench.storageKey} hydrated={workbench.ready} renderConversation={()=> <Draft/>}
+      activityRail={()=><ActivityRail active={page==='chat'?'sessions':page}
+        onOpenSessions={workbench.showConversation} onOpenSelfAwake={()=>navigate('selfAwake')}
         onOpenMemo={()=>navigate('memo')} onOpenAllSessions={()=>{}} onOpenRoles={()=>{}}
         onOpenSkills={()=>{}} onOpenConnectors={()=>{}} onOpenSettings={()=>{}}/>}
       sidebar={null}/>

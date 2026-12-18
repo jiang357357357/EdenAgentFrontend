@@ -39,8 +39,8 @@ export function SlashCommandMenu({
       ref={menuRef}
       onWheel={() => onPointerActiveChange(false)}
       className={cn(
-        "absolute inset-x-[2.2vh] bottom-[calc(100%+0.8vh)] z-40 max-h-[42vh] overflow-y-auto rounded-[1.8vh] border p-[0.7vh] shadow-xl backdrop-blur-xl",
-        overlay ? "border-highlight/12 bg-overlay/92 text-text" : "border-border bg-card/98 text-text",
+        "eden-menu absolute inset-x-[2.2vh] bottom-[calc(100%+0.8vh)] z-40 max-h-[42vh] overflow-y-auto rounded-[1.8vh] border p-[0.7vh] shadow-xl backdrop-blur-xl",
+        overlay && "eden-menu-overlay",
       )}
     >
       <div className={cn("px-[1.2vh] py-[0.8vh] text-[1.35vh]", overlay ? "text-text-muted" : "text-text-muted")}>命令</div>

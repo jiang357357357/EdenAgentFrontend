@@ -122,7 +122,7 @@ export class SessionRpcChannels {
       channel.lastUsed = Date.now()
       if (isCompacted) return
       if (event.eventType === 'turn.started' || event.eventType === 'input.queued') channel.busy = true
-      if (['turn.completed', 'turn.failed', 'session.closed', 'session.deleted'].includes(event.eventType)) channel.busy = false
+      if (['turn.completed', 'turn.failed', 'input.interrupted', 'session.closed', 'session.deleted'].includes(event.eventType)) channel.busy = false
       this.access.event(event)
     })
     client.on('server.warning', raw => {

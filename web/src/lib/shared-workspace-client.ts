@@ -7,6 +7,15 @@ export type SharedSpace = RpcMethodMap["sharedWorkspace.spaces"]["result"]["spac
 export type SharedConflict = RpcMethodMap["sharedWorkspace.conflicts"]["result"]["conflicts"][number]
 export type SharedMember = RpcMethodMap["sharedWorkspace.members"]["result"]["members"][number]
 export type SharedFile = RpcMethodMap["sharedWorkspace.files"]["result"]["files"][number]
+export type SharedFileView = RpcMethodMap['sharedWorkspace.fileView']['result']
+export interface SharedFileTarget {
+  sessionId: string
+  directoryPath: string
+  directoryRevision: string
+  spaceId: string
+  fileId: string
+  relativePath: string
+}
 export type SharedVersion = RpcMethodMap["sharedWorkspace.history"]["result"]["versions"][number]
 export type SharedDevice = RpcMethodMap["sharedWorkspace.devices"]["result"]["devices"][number]
 export type SharedNetwork = RpcMethodMap["sharedWorkspace.network"]["result"]
@@ -82,6 +91,8 @@ export function createSharedWorkspaceClient(expectedWorkspacePath: string, sessi
     conflicts: async () => (await request("sharedWorkspace.conflicts", scoped)).conflicts,
     resolve: (conflictId: string, strategy: "local" | "remote") => request("sharedWorkspace.resolve", { ...scoped, conflictId, strategy }),
     files: async () => (await request("sharedWorkspace.files", scoped)).files,
+    fileView: ({ directoryRevision, spaceId, fileId, relativePath }: SharedFileTarget, preview: boolean) =>
+      request('sharedWorkspace.fileView', { ...scoped, directoryRevision, spaceId, fileId, relativePath, preview }),
     history: async (fileId: string) => (await request("sharedWorkspace.history", { ...scoped, fileId })).versions,
     restore: (fileId: string, revision: number) => request("sharedWorkspace.restore", { ...scoped, fileId, revision }),
     members: async () => (await request("sharedWorkspace.members", { ...scoped, action: "list" })).members,

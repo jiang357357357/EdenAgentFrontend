@@ -1,7 +1,7 @@
 const { createRealmRpcConnection } = require('./realm-rpc-connection.cjs')
 
 /** Main-process RPC for desktop-owned UI. Tokens never enter the reminder renderer. */
-function createRealmRpc({ capability, coreToken = () => null, WebSocketClass = globalThis.WebSocket, timeoutMs = 10000 }) {
+function createRealmRpc({ capability, coreToken = () => null, WebSocketClass = globalThis.WebSocket, timeoutMs = 10000, eventMode = 'reminders' }) {
   const connections = new Map(), listeners = new Map()
   let closed = false
   function invalidate(origin) {
@@ -23,7 +23,7 @@ function createRealmRpc({ capability, coreToken = () => null, WebSocketClass = g
     const entry = { url: url.href, token: access.token, accountToken, workspaceId: access.workspaceId }
     connections.set(origin, entry)
     try {
-      entry.connection = createRealmRpcConnection({ url, token: access.token, origin, accountToken, workspaceId: access.workspaceId, WebSocketClass, timeoutMs,
+      entry.connection = createRealmRpcConnection({ url, token: access.token, origin, accountToken, workspaceId: access.workspaceId, WebSocketClass, timeoutMs, eventMode,
         notify(event) {
           if (connections.get(origin) !== entry) return
           if (event.type === 'disconnected') connections.delete(origin)

@@ -11,6 +11,6 @@ export function SharedWorkspaceConnections({ owner, busy }: {
   return <div className="space-y-5">
     <SharedWorkspaceNetwork mode="lan" owner={owner} busy={busy || state.loading} />
     {selected?.canManage ? <SharedWorkspaceDevices key={selected.deviceId} devices={state.devices}
-      currentDeviceId={state.network?.deviceId} busy={busy || state.loading} expanded onRevoke={id => void owner.revokeDevice(id)} /> : null}
+      currentDeviceId={state.network?.deviceId} busy={busy || state.loading} expanded onRevoke={id => owner.revokeDevice(id)} /> : null}
   </div>
 }

@@ -42,7 +42,8 @@ export class SharedWorkspaceStateOwner {
   private readonly filesChanged: () => void
   private readonly directoryChanged: (path: string) => void
 
-  constructor(client: SharedWorkspaceClient, publish: () => void, filesChanged: () => void = () => {}, directoryChanged: (path: string) => void = () => {}) {
+  constructor(client: SharedWorkspaceClient, publish: () => void, filesChanged: () => void = () => {}, directoryChanged: (path: string) => void = () => {},
+    private readonly directoryRevision?: string) {
     this.client = client; this.publish = publish; this.filesChanged = filesChanged; this.directoryChanged = directoryChanged
   }
   activate() { this.active = true }
@@ -68,7 +69,10 @@ export class SharedWorkspaceStateOwner {
       this.update({ posture })
       const directory = await this.client.directory()
       if (!current()) return
-      if (directory.path !== this.client.directoryPath) { this.directoryChanged(directory.path); return }
+      if (directory.path !== this.client.directoryPath || (this.directoryRevision && directory.revision !== this.directoryRevision)) {
+        this.directoryChanged(directory.path)
+        return
+      }
       const status = await this.client.status()
       if (!current()) return
       this.update({ status, error: "" })

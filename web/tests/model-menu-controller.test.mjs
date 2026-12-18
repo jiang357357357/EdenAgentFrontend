@@ -10,6 +10,23 @@ function deferred() {
 const config = label => ({ source: 'core', options: [], label })
 const option = { id: '2', aiEntityId: 2, selected: false }
 
+test('participant rebind replaces a pending preview but never an in-flight selection', async () => {
+  const read = deferred(), write = deferred()
+  const controller = new ModelMenuController({ load: () => read.promise, save: () => write.promise }, 'chat')
+  const preview = controller.refresh()
+  controller.bindingChanged(config('bound'))
+  read.resolve(config('old roster'))
+  await preview
+  assert.equal(controller.snapshot().config.label, 'bound')
+  assert.equal(controller.snapshot().loading, false)
+  const saving = controller.select(option)
+  controller.bindingChanged(config('intermediate'))
+  assert.equal(controller.snapshot().config.label, 'bound')
+  write.resolve(config('saved'))
+  assert.equal(await saving, true)
+  assert.equal(controller.snapshot().config.label, 'saved')
+})
+
 test('a delayed refresh cannot replace a newer catalogue or a completed selection', async () => {
   const reads = [deferred(), deferred(), deferred()]
   const save = deferred()
@@ -23,11 +40,11 @@ test('a delayed refresh cannot replace a newer catalogue or a completed selectio
   reads[0].resolve(config('old')); await old
   assert.equal(controller.snapshot().config.label, 'new')
   const beforeSave = controller.refresh()
-  const selected = controller.select(option, { kind: 'actor', assistantId: 20 })
+  const selected = controller.select(option, { kind: 'actor', actorId: 20 })
   assert.equal(await controller.select(option), false)
   await controller.refresh()
   assert.equal(count, 3)
-  assert.deepEqual(calls, [[2, 'session-one', { kind: 'actor', assistantId: 20 }]])
+  assert.deepEqual(calls, [[2, 'session-one', { kind: 'actor', actorId: 20 }]])
   save.resolve(config('saved')); assert.equal(await selected, true)
   reads[2].reject(new Error('stale read failure')); await beforeSave
   assert.equal(controller.snapshot().config.label, 'saved')

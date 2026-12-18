@@ -24,6 +24,7 @@ import {
   renameSession as renameSessionRaw,
   setSessionArchived as setSessionArchivedRaw,
   setSessionPinned as setSessionPinnedRaw,
+  moveSessionToProject as moveSessionToProjectRaw,
   replyPermission,
   replyQuestion,
   sendPromptAsync,
@@ -55,6 +56,7 @@ import {
 } from '../lib/session-reducer';
 import { selectActiveSession, selectPendingPermissions, selectPendingQuestions, selectSessionStatus } from '../lib/session-selectors';
 import { createSessionSummarySelector } from '../lib/session-summary-selector';
+import { sessionProjectEvent } from '../lib/session-project-state';
 import { useSessionHistoryMaintenance } from './useSessionHistoryMaintenance';
 import type { PermissionMode, PromptAttachment } from '../types';
 import { handleScreenCaptureRequest } from '../lib/screen-capture';
@@ -110,6 +112,20 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
   const historySelectionRevisionRef = useRef(0);
   const deletedSessionIdsRef = useRef(new Set<string>());
   const onEventRef = useRef(options.onEvent);
+  const projectNotifications = useRef({ revision: -1, sessions: new Map<string, bigint>() });
+  const notifyRuntimeEvent = useCallback((event: ApiEvent) => {
+    const project = sessionProjectEvent(event);
+    if (project) {
+      const scope = getRuntimeOriginRevision();
+      if (projectNotifications.current.revision !== scope)
+        projectNotifications.current = { revision: scope, sessions: new Map() };
+      const seen = projectNotifications.current.sessions;
+      const revision = BigInt(project.projectRevision);
+      if (revision <= (seen.get(project.sessionID) ?? -1n)) return;
+      seen.set(project.sessionID, revision);
+    }
+    onEventRef.current?.(event);
+  }, []);
   const defaultParticipantID = options.defaultParticipantID;
 
   const scopeRef = useRef({ enabled, epoch: 0, originRevision: getRuntimeOriginRevision() });
@@ -418,7 +434,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
         if (event.type === 'session.deleted' && eventSessionID) { deletedSessionIdsRef.current.add(eventSessionID); forgetSessionChannel(eventSessionID); }
         else if (eventSessionID && deletedSessionIdsRef.current.has(eventSessionID)) return;
         questionSync.event(event);
-        onEventRef.current?.(event);
+        notifyRuntimeEvent(event);
         if (event.type === 'screen_capture.requested' && options.manageGlobalRequests !== false) {
           const request = event.properties as Partial<PendingScreenCapture> | undefined;
           if (request && typeof request.id === 'string') {
@@ -462,7 +478,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
       }
       cleanup?.();
     };
-  }, [connectionFeedbackController, isRuntimeReady, synchronizeConnection, questionSync, options.sessionOnly]);
+  }, [connectionFeedbackController, isRuntimeReady, synchronizeConnection, questionSync, options.sessionOnly, notifyRuntimeEvent]);
 
   const createSession = useCallback(async () => {
     if (!isRuntimeReady()) throw new Error('Eden Agent runtime is not authenticated');
@@ -491,7 +507,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
       const session = await readSessionRaw(sessionID);
       if (!current()) throw new Error('账号或世界已切换，请重新发送');
       if (session.participants?.length) return;
-      if (!participantIDs.length) throw new Error('请先为此会话选择助手，再发送消息。');
+      if (!participantIDs.length) throw new Error('请先为此会话选择角色，再发送消息。');
       // This existing API persists participants and resolves their model before returning.
       const prepared = await updateSessionParticipantsRaw(sessionID, participantIDs);
       if (!current()) throw new Error('账号或世界已切换，请核对原会话，勿自动重试');
@@ -558,7 +574,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
       }
 
       if (!fromDraft) {
-        if (preparingSessionIdsRef.current.has(sessionID)) throw new Error('此会话正在准备助手和模型，请稍后再发送。');
+        if (preparingSessionIdsRef.current.has(sessionID)) throw new Error('此会话正在准备角色和模型，请稍后再发送。');
         const preparation = {};
         const { epoch, originRevision } = scopeRef.current;
         preparingSessionIdsRef.current.set(sessionID, preparation);
@@ -648,18 +664,18 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
     }
   }, [isRuntimeReady, refreshSessions]);
 
-  const updateSessionParticipants = useCallback(async (assistantIDs: Array<number | string>) => {
+  const updateSessionParticipants = useCallback(async (characterIds: Array<number | string>) => {
     const sessionID = activeSessionIdRef.current;
     if (!isRuntimeReady()) throw new Error('Eden Agent runtime is not authenticated');
     if (!sessionID) {
       if (draftCreationRef.current) throw new Error('新会话正在创建，请稍后再保存参与者。');
-      setDraftParticipantIDs([...assistantIDs]);
+      setDraftParticipantIDs([...characterIds]);
       return undefined;
     }
     if (sendingSessionIdsRef.current.has(sessionID)) {
-      throw new Error('智能体正在处理当前任务，请等待本轮结束后再调整会话助手。');
+      throw new Error('智能体正在处理当前任务，请等待本轮结束后再调整会话角色。');
     }
-    const session = await updateSessionParticipantsRaw(sessionID, assistantIDs);
+    const session = await updateSessionParticipantsRaw(sessionID, characterIds);
     dispatch(hydrateSessionList([session], options.autoSelectFirst !== false));
     setModelErrors((current) => {
       if (!current[sessionID]) return current;
@@ -740,6 +756,28 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
       throw new Error('账号或执行环境已切换。');
     dispatch(hydrateSessionList([session], options.autoSelectFirst !== false));
   }, [isRuntimeReady]);
+
+  const moveSessionToProject = useCallback(async (sessionID: string, expectedProjectId: string | null, projectId: string | null) => {
+    if (!isRuntimeReady()) throw new Error('当前执行环境尚未连接');
+    if (sendingSessionIdsRef.current.has(sessionID) || preparingSessionIdsRef.current.has(sessionID))
+      throw new Error('会话正在发送消息，请等本轮结束后再移动');
+    const { epoch, originRevision } = scopeRef.current;
+    const current = () => isRuntimeReady() && scopeRef.current.epoch === epoch && getRuntimeOriginRevision() === originRevision;
+    try {
+      const result = await moveSessionToProjectRaw(sessionID, expectedProjectId, projectId);
+      if (!current() || deletedSessionIdsRef.current.has(sessionID)) throw new Error('会话或执行环境已切换');
+      if (result.changed) {
+        const event = { type: 'workspace.changed', properties: { ...result, sessionID, path: result.currentPath } };
+        dispatch(applyRuntimeEvent(event));
+        notifyRuntimeEvent(event);
+      }
+    } catch (error) {
+      if (current() && !deletedSessionIdsRef.current.has(sessionID)) void readSessionRaw(sessionID).then(session => {
+        if (current() && !deletedSessionIdsRef.current.has(sessionID)) dispatch(hydrateSessionList([session], false));
+      }, () => {});
+      throw error;
+    }
+  }, [isRuntimeReady, notifyRuntimeEvent]);
 
   const interruptSubagent = useCallback(async (target: string) => {
     const sessionID = activeSessionIdRef.current;
@@ -840,6 +878,7 @@ export function useSessionRuntime(enabled = true, options: UseSessionRuntimeOpti
     renameSession,
     setSessionArchived,
     setSessionPinned,
+    moveSessionToProject,
     draftParticipantIDs,
     dismissQuestion,
     followupSubagent,

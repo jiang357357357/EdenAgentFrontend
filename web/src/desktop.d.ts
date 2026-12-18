@@ -5,6 +5,7 @@ declare global {
     edenAgentDesktop?: {
       desktopControlWindow?: boolean
       customMainTitlebar?: boolean
+      workbenchZoom?: { read(): number; adjust(action: "in" | "out" | "reset"): number }
       rendererReady?(): void
       getAgentCapability?(origin?: "mon" | "local"): Promise<{ token: string; baseUrl?: string; origin?: "mon" | "local"; workspaceId?: string }>
       invoke<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T>
@@ -20,6 +21,7 @@ declare global {
       ): () => void
       onDesktopEnvironment?(callback: (environment: Record<string, unknown>) => void): () => void
       onOpenSettings?(callback: () => void): () => void
+      onWorkbenchBrowser?(callback: (event: import("./components/workbench/workbench-browser").BrowserEvent) => void): () => void
       onMainWindowVisibility?(callback: (visible: boolean) => void): () => void
       onAuthState?(callback: (state: {
         type: "authenticated" | "unauthenticated"

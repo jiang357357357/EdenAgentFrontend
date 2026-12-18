@@ -9,6 +9,10 @@ export function ToolCommandOutput({ command }: { command: ToolCommandDisplay }) 
     : `输出超过捕获上限，当前显示 ${command.captured_chars} 个字符。`
   return (
     <section aria-label="命令结果" className="grid min-w-0 gap-[1vh]">
+      {command.timeoutMs ? (
+        <NoticeCard tone="warning" title={`命令超时（${command.timeoutMs / 1000} 秒）`}
+          description={command.timeoutWarning || "仅保留已收到的输出。执行结果未知，重试前请先检查命令是否已生效。"} />
+      ) : null}
       {command.stdout ? (
         <section aria-label="标准输出" className="grid min-w-0 gap-[0.4vh]">
           <span className="chat-tool-label font-medium text-text-muted">标准输出（stdout）</span>

@@ -11,11 +11,11 @@ const asset={id:'resize-fixture',layout:'standee' as const,costume_key:'fixture'
 function Workspace(){
   const [state,dispatch]=useReducer(workbenchReducer,undefined,()=>({...initialWorkbench(),
     layout:{type:'split' as const,id:'split:editor-1',axis:'horizontal' as const,ratio:.5,children:[{type:'group' as const,id:'main'},{type:'group' as const,id:'editor-1'}] as [any,any]},nextGroup:2,
-    tabs:[{id:'first',kind:'chat' as const,sessionId:'first',title:'First',group:'main'},{id:'second',kind:'chat' as const,sessionId:'second',title:'Second',group:'editor-1'},{id:'portrait',kind:'page' as const,page:'character',title:'Spine',group:'auxiliary'}],
+    tabs:[{id:'first',kind:'plugin' as const,viewKey:'first-fixture',title:'First',group:'main'},{id:'second',kind:'plugin' as const,viewKey:'second-fixture',title:'Second',group:'editor-1'},{id:'portrait',kind:'page' as const,page:'character',title:'Spine',group:'auxiliary'}],
     active:{main:'first','editor-1':'second',auxiliary:'portrait',panel:null},sideWidth:340,
   }))
   return <div style={{position:'fixed',inset:0}}><Workbench state={state} dispatch={dispatch} sidebar={<div>Navigation</div>} sessionId="" running={false}
-    onSelect={id=>dispatch({type:'select',id})} onNewChat={()=>{}} onOpenPlugin={()=>{}} renderChat={()=> <p>Resize acceptance</p>}
+    onSelect={id=>dispatch({type:'select',id})} onNewChat={()=>{}} onOpenPlugin={()=>{}}
     portrait={<SpineCharacterCanvas asset={asset as any} className="h-full w-full" onReady={()=>{window.__ready=true}} onError={error=>{throw error}}/>}/></div>
 }
 createRoot(document.getElementById('root')!).render(<Workspace/>);

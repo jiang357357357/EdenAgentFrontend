@@ -1,5 +1,7 @@
+import { usePopupPosition } from '../../components/feedback/use-popup-position'
+import { usePopupDismiss } from '../../components/feedback/use-popup-dismiss'
 import { ChevronUp, X } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SelfAwakeUsage } from '../../lib/self-awake-metrics'
 import { formatTokenCount } from '../../lib/token-usage'
@@ -13,43 +15,6 @@ interface Props {
 }
 type Metric = 'duration' | 'tokens'
 const durationNote = '从本次自醒派发到完成，包含执行排队、模型初始化和工具调用。'
-
-function useMetricsPopoverPosition(open: Metric | null, anchorRef: RefObject<HTMLButtonElement | null>,
-  panel: RefObject<HTMLDivElement | null>, setOpen: Dispatch<SetStateAction<Metric | null>>) {
-  const [position, setPosition] = useState<{ left: number; bottom: number; width: number; maxHeight: number } | null>(null)
-  useLayoutEffect(() => {
-    if (!open) return
-    const anchor = anchorRef.current
-    const place = () => {
-      if (!anchor) return
-      const rect = anchor.getBoundingClientRect(), width = Math.min(344, window.innerWidth - 24)
-      setPosition({ left: Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12)),
-        bottom: window.innerHeight - rect.top + 8, width, maxHeight: Math.max(0, rect.top - 20) })
-    }
-    const outside = (event: Event) => {
-      const target = event.target as Node
-      if (!panel.current?.contains(target) && !anchor?.contains(target)) setOpen(null)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); setOpen(null); anchor?.focus({ preventScroll: true }) }
-    }
-    place()
-    panel.current?.focus({ preventScroll: true })
-    window.addEventListener('pointerdown', outside)
-    window.addEventListener('focusin', outside)
-    window.addEventListener('keydown', escape)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('pointerdown', outside)
-      window.removeEventListener('focusin', outside)
-      window.removeEventListener('keydown', escape)
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open, anchorRef, panel, setOpen])
-  return position
-}
 
 function MetricsDetails({ duration, usage, reading, error, tokenValue, titleId, onClose }:
   Omit<Props, 'cardClassName'> & { tokenValue: string; titleId: string; onClose: () => void }) {
@@ -81,7 +46,11 @@ export function SelfAwakeMetricsPopover({ duration, usage, reading, error, cardC
   const durationButton = useRef<HTMLButtonElement>(null), tokenButton = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const anchor = open === 'duration' ? durationButton : tokenButton
-  const position = useMetricsPopoverPosition(open, anchor, panel, setOpen)
+  usePopupPosition(panel, anchor, !!open, { preferAbove: true })
+  usePopupDismiss(panel, () => anchor.current, () => setOpen(null), !!open)
+  useLayoutEffect(() => {
+    if (open) panel.current?.focus({ preventScroll: true })
+  }, [open])
   const close = () => { setOpen(null); anchor.current?.focus({ preventScroll: true }) }
   const known = (value: number | null) => value === null ? '未知' : formatTokenCount(value)
   const tokenValue = reading ? '读取中…' : error ? '未知' : usage.complete ? known(usage.total)
@@ -101,8 +70,10 @@ export function SelfAwakeMetricsPopover({ duration, usage, reading, error, cardC
       <ChevronUp aria-hidden="true" className={`ml-2 h-3.5 w-3.5 text-text-muted transition-transform ${open === 'tokens' ? 'rotate-180' : ''}`} />
     </button>
     {open && createPortal(<div ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`} tabIndex={-1}
-      style={{ ...position, visibility: position ? 'visible' : 'hidden' }}
-      className="fixed z-[100] overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm text-text shadow-xl outline-none">
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== anchor.current) setOpen(null)
+      }}
+      className="eden-popover surface-scrollbars w-[min(344px,calc(100vw-24px))] fixed z-[100] overflow-y-auto p-4 text-sm outline-none">
       <MetricsDetails duration={duration} usage={usage} reading={reading} error={error} tokenValue={tokenValue} titleId={`${id}-title`} onClose={close} />
     </div>, document.body)}
   </>

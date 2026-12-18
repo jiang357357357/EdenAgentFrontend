@@ -83,7 +83,9 @@ export function TextSegment({
   const speechSegmentId = segment.id
   const clip = speechClips[speechSegmentId]
   const segmentComplete = segment.state !== "streaming"
-  const canSpeak = (segmentComplete || clip?.status === "synthesizing" || activeSpeechSegmentId === speechSegmentId) && Boolean(textForTTS(visibleContent, ttsMode))
+  const canSpeak = Boolean(onToggleSpeech)
+    && (segmentComplete || clip?.status === "synthesizing" || activeSpeechSegmentId === speechSegmentId)
+    && Boolean(textForTTS(visibleContent, ttsMode))
   const playing = activeSpeechSegmentId === speechSegmentId && !speechPaused
 
   return (
@@ -96,13 +98,14 @@ export function TextSegment({
       )}
     >
       {isUser ? (
-        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{visibleContent}</div>
+        <div data-workbench-text-scope="" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{visibleContent}</div>
       ) : (
         <div className="min-w-0">
           <div className="flex min-w-0 items-end gap-[0.8vh]">
-            <div className="markdown-body min-w-0 max-w-full flex-1 [overflow-wrap:anywhere]">
+            <div data-workbench-text-scope="" className="markdown-body min-w-0 max-w-full flex-1 [overflow-wrap:anywhere]">
               <MarkdownContent
                 content={visibleContent}
+                workspaceLinks
                 paragraphClassName="my-0"
                 separateActionLines
                 actionParagraphClassName="my-0 italic text-text/60"

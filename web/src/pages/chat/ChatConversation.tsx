@@ -2,6 +2,7 @@ import {useConversationWindow} from './use-conversation-window'
 import { getStoredRuntimeOrigin } from '../../lib/runtime-origin'
 import type { ChatPageProps } from './chat-page-props'
 import { ChatConversationToolbar } from './ChatConversationToolbar'
+import { ConversationTimeline } from './ConversationTimeline'
 import { useWorkbenchToolbarSlot } from '../../components/workbench/workbench-toolbar-slot'
 import { WorkbenchPhoneSlot } from '../../components/workbench/workbench-phone'
 import { RuntimeNotices } from "../../components/chat/RuntimeNotices"
@@ -54,13 +55,12 @@ export function ChatConversation({
   onDismissConnectionFeedback,
   onRetryConnectionSync,
   runtimeError,
+  preferenceError,
   activePendingPermissions,
   activePendingQuestions = EMPTY_QUESTIONS,
   onQuestionReply,
   onQuestionReject,
   onOpenQuestionWindow,
-  messagesScrollRef,
-  messagesEndRef,
   autoScrollReady = true,
   autoScrollEnabled,
   onAutoScrollChange,
@@ -97,9 +97,6 @@ export function ChatConversation({
   onOpenSkills,
   onOpenConnectors,
   onOpenConfiguration,
-  onOpenSharedWorkspace,
-  sidebarActivity,
-  onSidebarActivityChange,
   focused = true,
 }: ChatPageProps) {
   const toolbarTarget = useWorkbenchToolbarSlot()
@@ -121,12 +118,15 @@ export function ChatConversation({
   const ownsPhoneSlot = Boolean(useContext(WorkbenchPhoneSlot))
   const voiceCallActive = voiceCall?.sessionId === activeSessionId && voiceCall?.phase === 'connected'
   const voiceCallOpening = voiceCall !== null && voiceCall.phase !== 'connected'
-  const assistantName = assistant?.name || assistant?.character?.name || "助手"
-  const assistantInitial = assistantName.trim().slice(0, 1) || "助"
+  const actorName = assistant?.name || assistant?.character?.name || "角色"
+  const assistantInitial = actorName.trim().slice(0, 1) || "助"
   const assistantAvatarUrl = resolveCoreAssetUrl(assistant?.character?.avatar_url)
   const userAvatarUrl = resolveCoreAssetUrl(currentUser?.avatar_url)
   const messages = activeSession?.messages ?? []
-  const {turnStarts,visibleWindowStartID,setVisibleWindowStartID,pendingOlderWindowRef,messageAnchorRefs,windowScrollAdjustmentRef,latestWindowStart,visibleTurnStart,visibleTurnEnd,visibleMessageStart,visibleMessageEnd,moveConversationWindow}=useConversationWindow({messages,activeSessionId,messagesScrollRef,onHistoryBrowsingChange})
+  const { messagesScrollRef, messageAnchorRefs, latestWindowStart, visibleTurnStart, visibleMessageStart,
+    visibleMessageEnd, onConversationScroll, onTextReveal, pinConversationWindow, jumpToTurn, jumpedTurnId } =
+    useConversationWindow({ messages, activeSessionId, autoScrollEnabled, onHistoryBrowsingChange,
+      canLoadOlder: Boolean(activeSession?.hasMoreMessages && !activeSession.loadingOlderMessages), onLoadOlderMessages })
 
   usePerformanceDiagnostics({
     messages: messages.length,
@@ -177,7 +177,7 @@ export function ChatConversation({
   const messageSpeechSegments = useCallback((message?: MessageData): SpeechSegment[] => {
     if (!message) return []
     const participant = message.speaker
-      ? activeSession?.participants?.find((item) => String(item.assistantID) === String(message.speaker?.assistantID))
+      ? activeSession?.participants?.find((item) => String(item.actorId) === String(message.speaker?.actorId))
       : participantCount === 1 ? activeSession?.participants?.[0] : undefined
     const configId = participant ? participant.ttsConfigID ?? localTTSConfigId : message.speaker?.ttsConfigID ?? soloTTSConfigId
     if (message.segments?.length) {
@@ -285,41 +285,27 @@ export function ChatConversation({
     <QuestionToolProvider sessionID={activeSessionId} requests={activePendingQuestions} onQuestionReply={onQuestionReply}
       onQuestionReject={onQuestionReject} onOpenQuestionWindow={onOpenQuestionWindow}>
       <main
-        aria-label="聊天工作区"
+        aria-label="聊天内容"
         className={`chat-main relative grid h-full min-h-0 min-w-0 flex-1 ${toolbarTarget ? 'grid-rows-[auto_minmax(0,1fr)_auto]' : 'grid-rows-[auto_auto_minmax(0,1fr)_auto]'} overflow-hidden`}
         style={{ backgroundColor: "var(--interface-panel-background)" }}
       >
-        <ChatConversationToolbar {...{activeSession,assistant,assistantName,onAutoScrollChange,autoScrollEnabled,autoScrollReady}} />
+        <ChatConversationToolbar {...{activeSession,assistant,actorName,onAutoScrollChange,autoScrollEnabled,autoScrollReady}} />
         {(          <>
             <div className="mx-auto max-h-[35vh] w-[95%] shrink-0 overflow-y-auto px-[1cqw]">
-              <RuntimeNotices connection={connectionFeedback} runtimeError={runtimeError}
+              <RuntimeNotices connection={connectionFeedback} runtimeError={[runtimeError, preferenceError].filter(Boolean).join("；") || undefined}
                 modelRetry={activeSession?.modelRetry} onDismissConnection={onDismissConnectionFeedback}
                 onRetrySync={onRetryConnectionSync} onSelectAssistant={activeSessionId ? onOpenSessionAssistantSwitcher : undefined} />
             </div>
-            <div
-              key={activeSessionId || "no-session"}
+            <div className="conversation-history" key={activeSessionId || "no-session"}>
+              <ConversationTimeline messages={messages} scrollRef={messagesScrollRef} anchors={messageAnchorRefs}
+                jumpedTurnId={jumpedTurnId} hasOlder={Boolean(activeSession?.hasMoreMessages)}
+                loadingOlder={Boolean(activeSession?.loadingOlderMessages)}
+                onLoadOlder={() => { pinConversationWindow(); return onLoadOlderMessages() }}
+                onJump={jumpToTurn} />
+              <div
               ref={messagesScrollRef}
-              onScroll={(event) => {
-                const element = event.currentTarget
-                if (windowScrollAdjustmentRef.current) return
-                if (element.scrollTop <= 96) {
-                  if (moveConversationWindow("older")) return
-                  if (activeSession?.hasMoreMessages && !activeSession.loadingOlderMessages) {
-                    // Pin the current first turn before the reducer prepends the
-                    // server page. Once it arrives, the effect above advances
-                    // the visible window by five older turns.
-                    setVisibleWindowStartID(messages[turnStarts[visibleTurnStart]]?.id)
-                    pendingOlderWindowRef.current = true
-                    void onLoadOlderMessages()
-                  }
-                  return
-                }
-                const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight
-                if (distanceFromBottom <= 96 && visibleTurnStart < latestWindowStart) {
-                  moveConversationWindow("newer")
-                }
-              }}
-              className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+              onScroll={event => onConversationScroll(event.currentTarget)}
+              className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
             >
               <div className="mx-auto w-[95%] px-[1cqw]">
                 {messages.length === 0 && activeSession?.historyReady === false ? (
@@ -332,7 +318,7 @@ export function ChatConversation({
                       {assistantAvatarUrl ? (
                         <img
                           src={assistantAvatarUrl}
-                          alt={assistantName}
+                          alt={actorName}
                           className="h-full w-full object-cover"
                           draggable={false}
                         />
@@ -390,6 +376,7 @@ export function ChatConversation({
                           ) : (
                             <MessageBubble
                               message={msg}
+                              onTextReveal={absoluteMessageIndex === messages.length - 1 ? onTextReveal : undefined}
                               onDeleteMessage={() => onDeleteMessage(activeSessionId, msg.id)}
                               onReadReplyText={msg.id.startsWith("compaction:") ? undefined : () => onReadReplyText(activeSessionId, msg.id)}
                               replyGroup={replyActionGroups.get(msg.id)}
@@ -397,7 +384,7 @@ export function ChatConversation({
                               groupPosition={messageGroupPosition(renderedMessages, messageIndex)}
                               allowOrganizingReply={absoluteMessageIndex === latestStreamingAssistantIndex}
                               userAvatarUrl={userAvatarUrl}
-                              assistantName={assistantName}
+                              actorName={actorName}
                               assistantInitial={assistantInitial}
                               assistantAvatarUrl={assistantAvatarUrl}
                               ttsMode={petSettings.ttsMode}
@@ -468,7 +455,8 @@ export function ChatConversation({
                   <p className="px-4 pt-3 text-sm text-text-muted">待回答的问题 · 对应工具消息尚未显示</p>
                   <ToolQuestionRequests requests={unplaced} onQuestionReply={onQuestionReply} onQuestionReject={onQuestionReject} onOpenQuestionWindow={onOpenQuestionWindow} />
                 </div>}
-                <div ref={messagesEndRef} className="h-[7vh]" />
+                <div className="h-[7vh]" />
+              </div>
               </div>
             </div>
 
@@ -484,7 +472,7 @@ export function ChatConversation({
                   onOpenSelfAwake={onOpenSelfAwake}
                   disabled={taskRunning}
                   allowFollowUp={taskRunning}
-                  assistantName={assistantName}
+                  actorName={actorName}
                   callAssistant={assistant}
                   permissionMode={permissionMode}
                   onPermissionModeChange={onPermissionModeChange}

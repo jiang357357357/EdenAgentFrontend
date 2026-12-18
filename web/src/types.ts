@@ -93,8 +93,8 @@ export interface MessageData {
   completionState?: "provisional" | "final"
   coordinationBatchID?: string | null
   speaker?: {
-    assistantID: number | string
-    assistantName: string
+    actorId: number | string
+    actorName: string
     characterID?: number | string | null
     characterName?: string
     avatarUrl?: string
@@ -180,6 +180,7 @@ export interface Session {
   archived?: boolean
   pinned?: boolean
   pinUpdatedAt?: number
+  projectId?: string
   updatedAt?: number
   contextTokens?: number
   tokenBreakdown?: TokenBreakdown
@@ -305,7 +306,7 @@ export interface CoordinationBatch {
 }
 
 export interface CompanionDirectorBeat {
-  assistantID: number | string
+  actorId: number | string
   intent: string
   speechAct: string
   addressTo: string
@@ -321,8 +322,8 @@ export interface CompanionDirectorScene {
 
 export interface CompanionDirectorExecution {
   mode: string
-  leadAssistantID?: number | string | null
-  toolOwnerAssistantID?: number | string | null
+  leadActorId?: number | string | null
+  toolOwnerActorId?: number | string | null
   observationStrategy: string
 }
 
@@ -568,6 +569,8 @@ export interface RuntimeSession {
   archiveUpdatedAt?: number
   pinned?: boolean
   pinUpdatedAt?: number
+  projectId?: string
+  projectRevision?: string
   contextTokens?: number
   tokenBreakdown?: TokenBreakdown
   status: SessionStatus
@@ -586,6 +589,7 @@ export interface RuntimeSession {
   historyBrowsing?: boolean
   sidebarAvatarUrl?: string
   error?: string
+  errorTurnID?: string
   modelRetry?: {
     attempt: number
     maxAttempts: number
@@ -610,7 +614,7 @@ export interface TurnTiming {
 export interface AssistantHandoffState {
   status: "scheduled" | "completed" | "failed"
   jobID?: string
-  assistantID?: number | string
+  actorId?: number | string
   participant?: import("./lib/agent-client").SessionParticipant
   error?: string
   updatedAt?: number

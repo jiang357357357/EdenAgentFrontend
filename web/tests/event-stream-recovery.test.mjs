@@ -29,7 +29,7 @@ class FakeWebSocket extends EventTarget {
       return
     }
     const result = request.method === "initialize"
-      ? { protocolVersion: 2, serverName: 'fixture', serverVersion: '2', agentCoreVersion: 'pi-test', capabilities: [], runtimeOrigin: request.params.runtimeOrigin }
+      ? { protocolVersion: 3, serverName: 'fixture', serverVersion: '2', agentCoreVersion: 'pi-test', capabilities: [], runtimeOrigin: request.params.runtimeOrigin }
       : []
     queueMicrotask(() => this.receive({ id: request.id, result }))
   }

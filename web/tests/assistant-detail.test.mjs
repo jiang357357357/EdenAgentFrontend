@@ -45,8 +45,8 @@ test("a missing conversation participant never falls back to a different current
 
 test("a removed Core assistant can still be represented by its durable participant snapshot", () => {
   const assistant = assistantFromParticipantSnapshot({
-    assistantID: 21,
-    assistantName: "爱丽丝",
+    actorId: 8,
+    actorName: "爱丽丝",
     characterID: 21,
     characterName: "爱丽丝",
     avatarUrl: "https://example.invalid/alice.png",

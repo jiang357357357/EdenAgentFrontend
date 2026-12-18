@@ -27,8 +27,9 @@ const until = async (condition: () => boolean) => {
   assert(condition(), "Timed out waiting for the UI")
 }
 window.sessionMenuStore = new Map(["first", "second", "third"].map((id, index) => [id,
-  { id, title: `会话 ${index + 1}`, archived: false, status: "active", purpose: "user_chat", sourceChannel: "app", createdAt: 1000, updatedAt: 2000 }]))
+  { id, title: `会话 ${index + 1}`, participants: [], archived: false, status: "active", purpose: "user_chat", sourceChannel: "app", createdAt: 1000, updatedAt: 2000 }]))
 let renamed = "", deleted = "", selected = "", failArchive = false
+let failDelete = false, deleteCalls = 0
 const noop = () => {}
 const sessions = (): Session[] => [...window.sessionMenuStore.values()].map(item => ({ ...item, date: "今天", messages: [] }))
 const archive = async (id: string, value: boolean) => {
@@ -36,12 +37,17 @@ const archive = async (id: string, value: boolean) => {
   window.sessionMenuStore.get(id)!.archived = value
 }
 function renderSidebar() {
-  flushSync(() => root.render(<Sidebar sessions={sessions()} activeId="first" activity="sessions"
+  flushSync(() => root.render(<Sidebar sessions={sessions()} activeId="first"
     onSelect={id => { selected = id }} onArchive={async (id, value) => { await archive(id, value); renderSidebar() }}
     onPin={async () => {}}
     onRename={async (id, title) => { renamed = id; window.sessionMenuStore.get(id)!.title = title; renderSidebar() }}
-    onDelete={async id => { deleted = id; window.sessionMenuStore.delete(id); renderSidebar() }}
-    onNewSession={noop} onOpenFile={noop} onWorkspaceChanged={noop} onOpenSharedWorkspace={noop} />))
+    onDelete={async id => {
+      deleteCalls++
+      await wait()
+      if (failDelete) throw new Error("会话仍在同步，请稍后重试。")
+      deleted = id; window.sessionMenuStore.delete(id); renderSidebar()
+    }}
+    onNewSession={noop} />))
 }
 const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-session-select="${id}"]`)!
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
@@ -120,12 +126,30 @@ window.runSessionMenuTests = async () => {
   await until(() => !menu())
   results.keyboardAndOutsideClose = true
 
-  const confirm = window.confirm
-  window.confirm = () => false; await open(); item("删除").click(); await until(() => !menu())
-  assert(!deleted && Boolean(button("second")), "delete cancellation keeps history")
-  window.confirm = () => true; await open(); item("删除").click()
+  const dialog = () => document.querySelector<HTMLDialogElement>('dialog.action-dialog[open]')
+  const modalButton = (label: string) => [...dialog()!.querySelectorAll('button')].find(control => control.textContent === label)!
+  const openDelete = async () => {
+    await open(); item("删除").click()
+    await until(() => !menu() && Boolean(dialog()))
+    assert(dialog()!.textContent!.includes("编辑后的会话"), "confirmation names the clicked session")
+    assert(document.activeElement === modalButton("取消"), "cancel is focused before destructive actions")
+  }
+  await openDelete()
+  modalButton("取消").click()
+  await until(() => !dialog())
+  assert(!deleteCalls && Boolean(button("second")), "delete cancellation keeps history")
+  assert(document.activeElement === button("second"), "restore focus to the clicked session")
+  failDelete = true
+  await openDelete()
+  const submit = modalButton("删除")
+  submit.click(); submit.click()
+  await until(() => Boolean(dialog()?.textContent?.includes("会话仍在同步")))
+  assert(deleteCalls === 1 && Boolean(button("second")), "failed deletion keeps the session and ignores double clicks")
+  modalButton("知道了").click()
+  await until(() => !dialog())
+  failDelete = false
+  await openDelete(); modalButton("删除").click()
   await until(() => !button("second"))
-  window.confirm = confirm
   assert(deleted === "second" && Boolean(button("first")), "delete targets clicked session")
   results.deleteConfirmationAndTarget = true
   return results

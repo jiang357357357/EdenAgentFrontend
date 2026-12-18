@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePopupPosition } from '../feedback/use-popup-position'
+import { navigateMenu } from '../feedback/menu-navigation'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Blocks, Settings } from 'lucide-react'
 import { usePluginUi } from './PluginUiProvider'
@@ -11,7 +13,6 @@ export function PluginUiLauncher({ toolbar, docked = false, onManage, onOpenView
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<string>()
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 959px)').matches)
-  const [menuStyle, setMenuStyle] = useState({ top: 88, right: 16 })
   const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLElement>(null)
   const entries = views.filter(item => item.view.slot !== 'tool_card' && !('renderer' in item.view && item.view.renderer === 'editor'))
   const active = entries.find(item => item.key === selected)
@@ -40,15 +41,7 @@ export function PluginUiLauncher({ toolbar, docked = false, onManage, onOpenView
       document.removeEventListener('pointerdown', outside)
     }
   }, [])
-  useLayoutEffect(() => {
-    if (!open) return
-    const position = () => {
-      const rect = button.current?.getBoundingClientRect()
-      if (rect) setMenuStyle({ top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) })
-    }
-    position(); window.addEventListener('resize', position)
-    return () => window.removeEventListener('resize', position)
-  }, [open])
+  usePopupPosition(menu, button, open)
   if ((!entries.length && !errors.length && !onManage) || typeof document === 'undefined') return null
   const trigger = <button ref={button} type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label="打开应用扩展"
     className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-text-muted hover:bg-surface-hover hover:text-text">
@@ -56,8 +49,8 @@ export function PluginUiLauncher({ toolbar, docked = false, onManage, onOpenView
   </button>
   return <>
     {toolbar ? createPortal(trigger, toolbar) : toolbar === undefined && createPortal(<div className="fixed right-4 top-12 z-[80] rounded-lg border border-border bg-card p-1 shadow-sm">{trigger}</div>, document.body)}
-    {open && createPortal(<nav ref={menu} aria-label="应用扩展" style={{ ...menuStyle, maxHeight: `calc(100vh - ${menuStyle.top + 12}px)` }}
-      className="surface-scrollbars fixed z-[90] w-[min(18rem,calc(100vw-1rem))] overflow-auto rounded-xl border border-border bg-card p-2 text-text shadow-xl">
+    {open && createPortal(<nav ref={menu} aria-label="应用扩展"
+      onKeyDown={navigateMenu} className="eden-menu surface-scrollbars fixed z-[90] w-[min(18rem,calc(100vw-1rem))] overflow-auto">
       {entries.map(item => <button key={item.key} type="button" onClick={() => { onOpenView?.(); setSelected(item.key); setOpen(false) }}
         className="block w-full rounded-lg p-3 text-left text-sm hover:bg-surface-hover">
         <span className="block font-medium">{item.view.title}</span><span className="text-xs text-text-muted">{item.module.pluginName}</span>

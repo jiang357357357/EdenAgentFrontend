@@ -1,4 +1,5 @@
 const { inspectSpineDirectory } = require("../app/local-character-assets.cjs")
+const { showWorkspaceItem } = require("./workspace-item.cjs")
 
 function createWindowCommandHandlers({ BrowserWindow, dialog, getMainWindow, shell, inspectSpine = inspectSpineDirectory } = {}) {
   const senderWindow = (sender) => BrowserWindow.fromWebContents(sender)
@@ -47,6 +48,7 @@ function createWindowCommandHandlers({ BrowserWindow, dialog, getMainWindow, she
       const directory = result.canceled ? null : result.filePaths[0] ?? null
       return directory ? inspectSpine(directory) : null
     },
+    show_workspace_item: ({ args }) => showWorkspaceItem(shell, args),
     open_workspace_directory: async ({ args }) => {
       const target = String(args?.path || "").trim()
       if (!target || !shell?.openPath) return false

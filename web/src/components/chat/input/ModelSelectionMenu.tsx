@@ -20,7 +20,7 @@ export function ModelSelectionMenu({ config, submitting, overlay, onSelect }: Pr
       <select aria-label="模型切换对象" className="mt-1 w-full rounded border border-current/20 bg-inherit p-2"
         value={selection.key} disabled={submitting !== null} onChange={event => setTargetKey(event.target.value)}>
         <option value="director">导演</option>
-        {config.actors?.map(actor => <option key={actor.assistantId} value={`actor:${actor.assistantId}`}>{actor.name}</option>)}
+        {config.actors?.map(actor => <option key={actor.actorId} value={`actor:${actor.actorId}`}>{actor.name}</option>)}
       </select>
     </label>}
     {selection.options.map(option => <button key={option.id} type="button" role="menuitemradio" aria-checked={option.selected}

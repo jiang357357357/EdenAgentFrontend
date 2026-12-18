@@ -3,10 +3,12 @@ import { test } from 'node:test'
 import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { mkdtemp, readFile, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { rendererStyles } from './fixtures/renderer-styles.mjs'
+import { extensionFrameEsbuild } from './fixtures/extension-frame-esbuild.mjs'
 
 test('isolated Electron verifies history maintenance races and virtual sidebar interactions', {
   timeout: 60000, skip: process.platform !== 'win32' ? 'Windows renderer acceptance' : false,
@@ -18,24 +20,23 @@ test('isolated Electron verifies history maintenance races and virtual sidebar i
     await build({ absWorkingDir: webRoot, entryPoints: ['tests/fixtures/history-sidebar-renderer.tsx'],
       outfile: join(scratch, 'renderer.js'), bundle: true, format: 'iife', platform: 'browser', jsx: 'automatic',
       define: { 'process.env.NODE_ENV': '"development"', 'import.meta': '{}' },
-      plugins: [{ name: 'history-host', setup(builder) {
+      plugins: [extensionFrameEsbuild(), { name: 'history-host', setup(builder) {
         builder.onResolve({ filter: /\/lib\/agent-client$/ }, args => {
           if (args.importer.endsWith('useSessionHistoryMaintenance.ts')) return { path: join(webRoot, 'tests/fixtures/history-maintenance-host.ts') }
         })
       } }], logOverride: { 'import-is-undefined': 'silent' } })
-    const built = await readFile(join(webRoot, 'dist/index.html'), 'utf8')
-    const css = /href="(?:\.?\/)?(assets\/[^"<>]+\.css)"/.exec(built)?.[1]
-    assert.ok(css, 'build frontend before styled acceptance')
-    await writeFile(join(scratch, 'index.html'), `<!doctype html><html><meta charset="utf-8"><link rel="stylesheet" href="${pathToFileURL(join(webRoot, 'dist', css)).href}"><body class="bg-bg text-text"><script src="renderer.js"></script></body></html>`)
+    await rendererStyles(webRoot, scratch)
+    await writeFile(join(scratch, 'index.html'), '<!doctype html><html><meta charset="utf-8"><link rel="stylesheet" href="renderer.css"><body class="bg-bg text-text"><script src="renderer.js"></script></body></html>')
     const evidence = join(agentRoot, '../.release/current/Agent/history-sidebar')
     await mkdir(evidence, { recursive: true })
     await writeFile(join(scratch, 'main.cjs'), `
 const { app, BrowserWindow } = require('electron');
 const {writeFile}=require('node:fs/promises');
+app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(join(scratch,'user-data'))});
 app.setPath('sessionData',${JSON.stringify(join(scratch,'user-data'))});
 app.whenReady().then(async()=>{
- const window=new BrowserWindow({show:false,width:1000,height:800,webPreferences:{backgroundThrottling:false}});
+ const window=new BrowserWindow({show:false,width:1000,height:800,webPreferences:{backgroundThrottling:false,offscreen:true}});
  try{await window.loadFile(${JSON.stringify(join(scratch,'index.html'))});
  const result=await window.webContents.executeJavaScript('(async()=>{try{return await window.runHistorySidebarTests()}catch(error){return {error:String(error.stack||error)}}})()');
  await writeFile(${JSON.stringify(join(evidence,'sidebar.png'))},(await window.webContents.capturePage()).toPNG());
@@ -63,6 +64,7 @@ app.whenReady().then(async()=>{
     assert.equal(result.browsingAndLateResponsesSafe, true)
     assert.equal(result.oversizedPageSettles, true)
     assert.equal(result.staleContentAndReselectionSafe, true)
+    assert.equal(result.sidebarMotion, true)
     assert.ok(result.sidebar.mountedSessions < 30)
     assert.ok(result.sidebar.domElements < 600)
     assert.deepEqual(result.sidebarActions, { scroll: true, keyboard: true, select: true, delete: true, rename: true, filter: true })

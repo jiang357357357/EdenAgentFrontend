@@ -1,5 +1,5 @@
 import { ImageOff, ImagePlus, Palette, RotateCcw, Type, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import type { BackgroundPreference } from "../../lib/use-background-preference"
 import { defaultAppearance, type AppearancePreference } from "../../lib/use-appearance-preference"
 import { cn } from "../../lib/utils"
@@ -23,14 +23,6 @@ export function BackgroundControls({ value, ready, uploading, saving, settingErr
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    window.addEventListener("pointerdown", close)
-    return () => window.removeEventListener("pointerdown", close)
-  }, [open])
 
   return (
     <div ref={root} className="relative shrink-0">
@@ -48,7 +40,7 @@ export function BackgroundControls({ value, ready, uploading, saving, settingErr
         <span>主题</span>
       </button>
       {open ? (
-        <ChatToolbarPopover anchor={root} align="start" label="主题" onClose={()=>setOpen(false)} className="appearance-controls z-50 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-card/95 p-4 text-text shadow-xl backdrop-blur-xl">
+        <ChatToolbarPopover anchor={root} align="start" label="主题" onClose={()=>setOpen(false)} className="appearance-controls z-50 w-72 max-w-[calc(100vw-1rem)] p-4">
           <div className="mb-4 flex items-center justify-between">
             <span className="text-sm font-medium">主题</span>
             <span role="status" title={settingError} className={cn("ml-auto mr-2 text-xs", settingError ? "text-danger" : "text-text-muted")}>{settingError ? "设置失败" : saving ? "正在保存…" : "自动保存"}</span>
@@ -111,7 +103,7 @@ export function BackgroundControls({ value, ready, uploading, saving, settingErr
             unit="%"
             onChange={(panelOpacity) => onAppearanceChange({ ...appearance, panelOpacity })}
           />
-          <p className="mb-4 text-xs leading-relaxed text-text-muted">聊天区与右侧角色区同步调整。0% 完全透明，100% 完全不透明。</p>
+          <p className="mb-4 text-xs leading-relaxed text-text-muted">同步调整聊天区、文件区和角色区。</p>
           <div className="mb-3 flex gap-2" role="group" aria-label="背景样式">
             {([["theme", "主题渐变"], ["wallpaper", "背景图片"]] as const).map(([mode, label]) => (
               <button key={mode} type="button" aria-pressed={appearance.backgroundMode === mode}

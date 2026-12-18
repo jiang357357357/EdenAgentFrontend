@@ -14,7 +14,7 @@ import { usePetSpeechPlayback } from "./hooks/usePetSpeechPlayback"
 import type { DesktopPetChatBubbleProps } from "./types"
 
 export function DesktopPetChatBubble({
-  assistantName,
+  actorName,
   sessionId,
   sttConfigId,
   ttsConfigId,
@@ -161,7 +161,7 @@ export function DesktopPetChatBubble({
           {visibleSegments.length > 0 ? (
             <div className="grid gap-[2cqh]">
               {visibleSegments.map((segment, index) => {
-                const assistant = segment.speaker === assistantName
+                const assistant = segment.speaker === actorName
                 const startsNewSpeaker = index > 0 && visibleSegments[index - 1]?.speaker !== segment.speaker
                 if (segment.thinking || segment.runtimeTrace) {
                   const isThinkingSegment = Boolean(segment.thinking)

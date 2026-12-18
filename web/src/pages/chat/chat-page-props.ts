@@ -7,7 +7,6 @@ import type { BackgroundPreference } from '../../lib/use-background-preference'
 import type { AppearancePreference } from '../../lib/use-appearance-preference'
 import type { PendingPermission, PendingQuestion, MessageData, PermissionMode, PromptAttachment, Session, SubagentThreadDetails } from '../../types'
 import type { QuestionActions } from '../../components/requests/QuestionToolContext'
-import type { RefObject } from 'react'
 import type { DesktopVoiceDestination, DesktopVoiceTurn } from '../../lib/agent-voice-call'
 export interface ChatPageProps extends QuestionActions {
   sessions: Session[]
@@ -23,10 +22,9 @@ export interface ChatPageProps extends QuestionActions {
   onDismissConnectionFeedback: () => void
   onRetryConnectionSync: () => void
   runtimeError?: string
+  preferenceError?: string
   activePendingPermissions: PendingPermission[]
   activePendingQuestions?: PendingQuestion[]
-  messagesScrollRef: RefObject<HTMLDivElement | null>
-  messagesEndRef: RefObject<HTMLDivElement | null>
   autoScrollReady?: boolean
   autoScrollEnabled: boolean
   onAutoScrollChange: (enabled: boolean) => void
@@ -51,6 +49,7 @@ export interface ChatPageProps extends QuestionActions {
   onRenameSession: (id: string, title: string) => Promise<void>
   onArchiveSession: (id: string, archived: boolean) => Promise<void>
   onPinSession: (id: string, pinned: boolean) => Promise<void>
+  onMoveSessionToProject: (id: string, expectedProjectId: string | null, projectId: string | null) => Promise<void>
   onNewSession: () => void
   onPrepareDraftVoiceCall?: () => Promise<DesktopVoiceDestination>
   onSendMessage: (content: string, attachments: PromptAttachment[], voice?: DesktopVoiceTurn, mode?: 'followUp') => Promise<void>
@@ -78,7 +77,5 @@ export interface ChatPageProps extends QuestionActions {
   onOpenConfiguration?: () => void
   onOpenCharacterConfiguration?: (view: CharacterConfigurationView) => void
   onOpenSharedWorkspace: (scope: SharedWorkspaceScope) => void
-  sidebarActivity: "sessions" | "files"
-  onSidebarActivityChange: (activity: "sessions" | "files") => void
 }
 

@@ -1,0 +1,64 @@
+.workbench-group-body { position:relative; display:flex; flex:1; min-height:0; min-width:0; }
+.workbench-workspace-tree {
+  display:flex; flex-direction:column; flex:0 0 clamp(170px, 45%, 360px);
+  min-height:0; min-width:0; border-inline-start:1px solid var(--color-border);
+  background:var(--interface-panel-background,var(--color-bg)); color:var(--color-text);
+}
+.workbench-workspace-tree[hidden] { display:none; }
+.workbench-file-sources {
+  position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:none;
+  margin:10px 10px 2px; padding:3px; border-radius:11px;
+  background:color-mix(in oklab,var(--color-border) 56%,transparent);
+}
+.workbench-file-sources::before {
+  content:""; position:absolute; inset:3px 50% 3px 3px; border-radius:8px;
+  background:var(--color-card); box-shadow:0 1px 3px color-mix(in oklab,var(--color-text) 10%,transparent);
+  transition:transform .18s ease-out;
+}
+.workbench-file-sources:has(button:last-child[aria-selected=true])::before { transform:translateX(100%); }
+.workbench-file-sources button {
+  position:relative; padding:7px 2px; font-size:13px; white-space:nowrap; color:var(--color-text-muted);
+  border-radius:8px; transition:color .15s;
+}
+.workbench-file-sources button:hover { color:var(--color-text); }
+.workbench-file-sources button[aria-selected=true] { color:var(--color-accent); font-weight:600; }
+.workbench-file-source-panel:not([hidden]) { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; }
+@media (prefers-reduced-motion:reduce) { .workbench-file-sources::before,.workbench-file-sources button { transition:none; } }
+.workbench-workspace-tree-header { display:flex; align-items:center; gap:3px; padding:8px 10px 5px; }
+.workbench-workspace-root, .workbench-workspace-filter {
+  display:flex; gap:8px; align-items:center; min-width:0; padding:6px 9px;
+  border:1px solid var(--color-text-muted); border-radius:8px; font-size:13px;
+}
+.workbench-workspace-root { flex:1; font-weight:600; }
+.workbench-workspace-root:is(:hover:not(:disabled),[aria-expanded=true]) {
+  border-color:var(--color-accent); background:var(--color-surface-hover);
+}
+.workbench-workspace-root:disabled { cursor:default; }
+.workbench-workspace-root span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.workbench-workspace-filter { margin:2px 10px 7px; min-height:32px; border-radius:12px; color:var(--color-text-muted); }
+.workbench-workspace-filter:focus-within { border-color:var(--color-accent); box-shadow:0 0 0 1px var(--color-accent); }
+.workbench-workspace-filter input { flex:1; min-width:0; outline:none; color:var(--color-text); }
+.workbench-workspace-tree svg { flex:none; }
+.workbench-workspace-tree-list { flex:1; min-height:0; overflow:auto; padding:0 5px 10px; }
+.workbench-workspace-tree-list p { margin:6px 8px; font-size:12px; color:var(--color-text-muted); }
+.workbench-workspace-tree-list p button, .workbench-workspace-choose { color:var(--color-accent); padding:4px; }
+.workbench-workspace-tree-row {
+  display:flex; gap:6px; align-items:center; width:100%; height:30px; padding-inline-end:7px;
+  border-radius:5px; font-size:13px; text-align:start; color:var(--color-text);
+}
+.workbench-workspace-tree-row:hover, .workbench-workspace-tree-row:focus-visible { background:var(--color-surface-hover); }
+.workbench-workspace-tree-row[aria-current] { background:var(--color-accent-dim); }
+.workbench-workspace-placeholder {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:10px;
+  height:100%; padding:16px; background:var(--interface-panel-background,var(--color-bg)); text-align:center;
+}
+.workbench-workspace-placeholder h2 { font-size:16px; font-weight:600; }
+.workbench-workspace-placeholder p, .workbench-workspace-placeholder svg { color:var(--color-text-muted); }
+.workbench-workspace-placeholder p { font-size:13px; }
+@container editor-group (max-width:430px) {
+  .workbench-workspace-tree { position:absolute; inset:0; z-index:30; border-inline-start:0; background:var(--color-bg); }
+}
+.workbench-group-body[data-workspace-tree-only]>.workbench-workspace-tree {
+  position:relative; flex:1; border-inline-start:0;
+  background:var(--interface-panel-background,var(--color-bg));
+}

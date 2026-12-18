@@ -17,7 +17,7 @@ interface CharacterPanelProps {
 
 export function CharacterPanel({ assistant, assistantError, activeAction, editing = false, showEmpty = false, onConfigure }: CharacterPanelProps) {
   const character = assistant?.character;
-  const displayName = assistant?.name || character?.name || '默认助手';
+  const displayName = assistant?.name || character?.name || '默认角色';
   const activeActionImage =
     activeAction?.imageUrl ||
     activeAction?.action?.static_image_url ||
@@ -59,10 +59,10 @@ export function CharacterPanel({ assistant, assistantError, activeAction, editin
                 {assistant ? <ImageOff className="h-[4vh] w-[4vh]" /> : <Bot className="h-[4vh] w-[4vh]" />}
               </div>
               <div className="font-serif text-[2.2vh] text-text">
-                {assistant ? '未配置立绘' : '未绑定默认助手'}
+                {assistant ? '未配置立绘' : '未绑定默认角色'}
               </div>
               <p className="mt-[1vh] text-[1.35vh] leading-relaxed text-text-muted">
-                {assistantError || (assistant ? '请在角色编辑里添加待机动作图片。' : '请在 Core 助手管理里设置默认助手。')}
+                {assistantError || (assistant ? '请在角色编辑里添加待机动作图片。' : '请在 Web 设置中选择默认角色。')}
               </p>
               {onConfigure && <button type="button" onClick={onConfigure} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm text-text hover:bg-bg">配置立绘</button>}
             </div>

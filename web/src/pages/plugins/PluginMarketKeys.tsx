@@ -1,10 +1,11 @@
+import { DangerButton } from '../../components/feedback/DangerButton'
 import { useEffect, useState } from 'react'
 import type { MarketKeyInfo } from '@eden/api'
 import { addMarketKey, listMarketKeys, revokeMarketKey } from '../../lib/plugin-market-keys'
 export function PluginMarketKeys({ onChanged }: { onChanged: () => Promise<void> }) {
   const [keys, setKeys] = useState<MarketKeyInfo[]>([])
   const [id, setId] = useState(''), [publicKey, setPublicKey] = useState('')
-  const [confirm, setConfirm] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { let active = true; void listMarketKeys().then(value => { if (active) setKeys(value) }).catch(reason => { if (active) setError(String(reason)) }); return () => { active = false } }, [])
   async function run(work: () => Promise<unknown>) {
     setBusy(true); setError('')
@@ -23,13 +24,11 @@ export function PluginMarketKeys({ onChanged }: { onChanged: () => Promise<void>
     {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
     <div className="mt-3 space-y-2">{keys.map(key => <div key={key.id} className="rounded bg-bg p-3 text-xs">
       <div className="flex items-center gap-2"><b>{key.id}</b><span>{key.enabled ? '已信任' : '已撤销'}</span>
-        {key.enabled && <button disabled={busy} onClick={() => setConfirm(key.id)} className="ml-auto text-danger">撤销信任</button>}
+        {key.enabled && <DangerButton disabled={busy} heading="撤销公钥信任" action="确认撤销"
+          message={`撤销对“${key.id}”的信任后，将清除使用此密钥的市场缓存索引。`}
+          onConfirm={() => run(() => revokeMarketKey(key.id))} className="ml-auto text-danger">撤销信任</DangerButton>}
       </div>
       <p className="mt-1 break-all font-mono">SHA-256：{key.fingerprint}</p>
-      {confirm === key.id && <div className="mt-2 flex flex-wrap gap-3"><span>撤销后将清除使用此密钥的市场缓存索引。</span>
-        <button disabled={busy} onClick={() => void run(async () => { await revokeMarketKey(key.id); setConfirm('') })} className="text-danger">确认撤销</button>
-        <button disabled={busy} onClick={() => setConfirm('')}>取消</button>
-      </div>}
     </div>)}</div>
   </details>
 }

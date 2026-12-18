@@ -70,6 +70,15 @@ test('English emphasis, GFM tables and strike-through keep working', () => {
   assert.match(table, /<del>旧<\/del>/)
 })
 
+test('chat tables keep Markdown column alignment inside their own scrollable frame', () => {
+  const html = render('| 模块 | 脚本数量 | 占比 |\n| :--- | ---: | :---: |\n| 世界系统 | 157 | 47.0% |', { separateActionLines: true })
+  assert.match(html, /<div class="markdown-table [^"]*overflow-x-auto[^"]*">\s*<table /)
+  for (const tag of ['th', 'td']) {
+    const cells = [...html.matchAll(new RegExp(`<${tag} style="text-align:(left|right|center)"`, 'g'))]
+    assert.deepEqual(cells.map(match => match[1]), ['left', 'right', 'center'])
+  }
+})
+
 test('standalone action descriptions and user plaintext retain their existing rendering', () => {
   assert.match(render('*点头*\n\n使用**「圣所塔」**权限', { separateActionLines: true }), />点头<\/p>/)
   const html = renderToStaticMarkup(createElement(MessageBubble, { message: {

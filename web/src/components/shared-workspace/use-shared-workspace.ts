@@ -9,6 +9,7 @@ export type SharedWorkspaceInvalidation = "directory" | "identity"
 export function useSharedWorkspace(scope: SharedWorkspaceScope, options: {
   details?: boolean
   scopeVersion?: number
+  directoryRevision?: string
   onFilesChanged?(): void
   onInvalidated?(reason: SharedWorkspaceInvalidation): void
   onPostureDirectoryChanged?(path: string): void
@@ -20,7 +21,8 @@ export function useSharedWorkspace(scope: SharedWorkspaceScope, options: {
   const scopeVersion = options.scopeVersion ?? 0
   const client = useMemo(() => createSharedWorkspaceClient(directoryPath, sessionId), [directoryPath, sessionId, scopeVersion])
   const owner = useMemo(() => new SharedWorkspaceStateOwner(client, () => redraw(value => value + 1),
-    () => callbacks.current.onFilesChanged?.(), path => callbacks.current.onPostureDirectoryChanged?.(path)), [client])
+    () => callbacks.current.onFilesChanged?.(), path => callbacks.current.onPostureDirectoryChanged?.(path),
+    options.directoryRevision), [client, options.directoryRevision])
   useEffect(() => {
     owner.activate()
     void owner.refresh(callbacks.current.details)

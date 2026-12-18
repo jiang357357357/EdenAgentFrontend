@@ -14,11 +14,11 @@ export function hasAssistantDetail(assistant?: CoreAssistant | null) {
 export function resolveConversationAssistant(
   currentAssistant: CoreAssistant | null,
   availableAssistants: CoreAssistant[],
-  conversationAssistantId?: string | number | null,
+  conversationCharacterId?: string | number | null,
 ) {
-  if (conversationAssistantId === undefined || conversationAssistantId === null) return currentAssistant
+  if (conversationCharacterId === undefined || conversationCharacterId === null) return currentAssistant
   const matches = (assistant?: CoreAssistant | null) =>
-    Boolean(assistant && String(assistant.id) === String(conversationAssistantId))
+    Boolean(assistant && String(assistant.id) === String(conversationCharacterId))
   const listedAssistant = availableAssistants.find(matches)
 
   if (matches(currentAssistant) && hasAssistantDetail(currentAssistant)) return currentAssistant
@@ -31,18 +31,16 @@ export function resolveConversationAssistant(
 
 export function assistantFromParticipantSnapshot(participant?: SessionParticipant): CoreAssistant | null {
   if (!participant) return null
-  const assistantId = Number(participant.assistantID)
-  const characterId = Number(participant.characterID ?? participant.assistantID)
-  if (!Number.isSafeInteger(assistantId) || !Number.isSafeInteger(characterId)) return null
+  const characterId = Number(participant.characterID)
+  if (!Number.isSafeInteger(characterId)) return null
   return {
-    id: assistantId,
-    name: participant.assistantName || participant.characterName || `助手 ${assistantId}`,
+    id: characterId,
+    name: participant.actorName || participant.characterName || `角色 ${characterId}`,
     character_id: characterId,
     is_default: false,
-    is_assistant_mode: true,
     character: {
       id: characterId,
-      name: participant.characterName || participant.assistantName || `角色 ${characterId}`,
+      name: participant.characterName || participant.actorName || `角色 ${characterId}`,
       signature: participant.signature,
       avatar_url: participant.avatarUrl,
       default_standing_image_url: participant.standingImageUrl,

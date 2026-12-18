@@ -100,7 +100,7 @@ export function ChatComposerFooter({
             <button type="button" onClick={onFilePick} disabled={isDialogMode || Boolean(disabled)} className={cn("flex h-[4.2vh] w-[4.2vh] flex-shrink-0 items-center justify-center rounded-[1.2vh] transition-colors disabled:cursor-not-allowed disabled:opacity-35", overlay ? "text-text/85 hover:bg-highlight/10 hover:text-text" : "text-text-muted hover:bg-bg hover:text-text")} aria-label="添加附件" title={disabled ? "当前回合中只能排队文字消息" : "添加附件"}>
               <Plus className="h-[2.8vh] w-[2.8vh]" />
             </button>
-            <button type="button" onClick={onTogglePermissionMenu} className={cn("flex min-w-0 items-center gap-[0.8vh] rounded-[1.2vh] border border-transparent px-[1.15vh] py-[0.8vh] font-medium transition-colors", overlay ? "bg-scrim/15 text-warning hover:bg-warning/10" : "bg-transparent text-warning hover:bg-warning-dim")} aria-expanded={permissionMenuOpen} aria-haspopup="menu" aria-label={`当前权限: ${permissionLabel}`} title={`当前权限: ${permissionLabel}`}>
+            <button type="button" data-composer-trigger="permission" onClick={onTogglePermissionMenu} className={cn("flex min-w-0 items-center gap-[0.8vh] rounded-[1.2vh] border border-transparent px-[1.15vh] py-[0.8vh] font-medium transition-colors", overlay ? "bg-scrim/15 text-warning hover:bg-warning/10" : "bg-transparent text-warning hover:bg-warning-dim")} aria-expanded={permissionMenuOpen} aria-haspopup="menu" aria-label={`当前权限: ${permissionLabel}`} title={`当前权限: ${permissionLabel}`}>
               <ShieldAlert className="h-[2.35vh] w-[2.35vh] flex-shrink-0" />
               <span className="truncate text-[1.85vh]">{permissionLabel}</span>
               <ChevronDown className="h-[1.7vh] w-[1.7vh] flex-shrink-0" />
@@ -119,7 +119,7 @@ export function ChatComposerFooter({
                 <Mic className="h-[2.5vh] w-[2.5vh]" />
               </button>
             ) : null}
-            <button type="button" onClick={onToggleModelMenu} disabled={modelLoading && !modelConfigAvailable} className={cn("flex max-w-[18vh] items-center gap-[0.8vh] rounded-[1.2vh] px-[0.7vh] py-[0.8vh] text-[1.9vh] font-medium transition-colors disabled:cursor-wait disabled:opacity-60", overlay ? "text-text/85 hover:bg-highlight/10 hover:text-text" : "text-text-muted hover:bg-bg hover:text-text")} aria-expanded={modelMenuOpen} aria-haspopup="menu" aria-label={`模型: ${modelLabel}`} title={modelButtonTitle}>
+            <button type="button" data-composer-trigger="model" onClick={onToggleModelMenu} aria-busy={modelLoading && !modelConfigAvailable} className={cn("flex max-w-[18vh] items-center gap-[0.8vh] rounded-[1.2vh] px-[0.7vh] py-[0.8vh] text-[1.9vh] font-medium transition-colors", overlay ? "text-text/85 hover:bg-highlight/10 hover:text-text" : "text-text-muted hover:bg-bg hover:text-text")} aria-expanded={modelMenuOpen} aria-haspopup="menu" aria-label={`模型: ${modelLabel}`} title={modelButtonTitle}>
               <span className="truncate">{modelLabel}</span>
               <ChevronDown className="h-[1.7vh] w-[1.7vh] flex-shrink-0" />
             </button>

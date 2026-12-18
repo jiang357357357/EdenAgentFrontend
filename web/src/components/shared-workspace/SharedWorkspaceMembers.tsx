@@ -1,3 +1,4 @@
+import { DangerButton } from "../feedback/DangerButton"
 import { useId, useState } from "react"
 import type { SharedMember, SharedDevice } from "../../lib/shared-workspace-client"
 import { sharedButtonClass, sharedInputClass } from "./shared-workspace-view"
@@ -8,7 +9,7 @@ export function SharedWorkspaceMembers({ members, devices = [], busy, canManage,
   busy: boolean
   canManage: boolean
   onSet(deviceId: string, role: "editor" | "viewer"): void
-  onRemove(deviceId: string): void
+  onRemove(deviceId: string): void | Promise<unknown>
 }) {
   const id = useId()
   const [deviceId, setDeviceId] = useState("")
@@ -23,7 +24,8 @@ export function SharedWorkspaceMembers({ members, devices = [], busy, canManage,
           onChange={event => onSet(member.deviceId, event.target.value as "editor" | "viewer")}>
           <option value="viewer">只读</option><option value="editor">可编辑</option>
         </select>
-        <button type="button" className={sharedButtonClass} disabled={busy || !canManage} onClick={() => onRemove(member.deviceId)}>移除权限</button>
+        <DangerButton className={sharedButtonClass} disabled={busy || !canManage} heading="移除成员权限" action="确认移除"
+          message={`“${member.name}”将失去访问此资料库的权限。`} onConfirm={() => onRemove(member.deviceId)}>移除权限</DangerButton>
       </div>}
     </div>)}
     {canManage ? <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (candidates.some(device => device.deviceId === deviceId)) onSet(deviceId, role) }}>

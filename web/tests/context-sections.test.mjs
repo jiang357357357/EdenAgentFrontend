@@ -25,7 +25,7 @@ test('unknown legacy system text is never guessed into a character category', ()
 })
 
  test('large nested character arrays stay intact without exploding the visible item count', () => {
-   const content = [{ assistantId: 21, assistantName: 'fixture', profile: { character: {
+   const content = [{ actorId: 21, actorName: 'fixture', profile: { character: {
      personality: 'calm', social_relations: ['friend', 'teacher'],
      assets: Array.from({length: 1800}, (_, i) => ({id: i, nested: {values: [1, 2, 3]}})),
    } } }]
@@ -33,5 +33,5 @@ test('unknown legacy system text is never guessed into a character category', ()
    assert.equal(items.length, 4)
    assert.deepEqual(items.find(item => item.title.endsWith('人际关系')).value, ['friend', 'teacher'])
    assert.deepEqual(items.find(item => item.title.endsWith('完整角色资料')).value, content[0])
-   assert.equal(items.some(item => item.title.includes('assistantId')), false)
+   assert.equal(items.some(item => item.title.includes('actorId')), false)
  })

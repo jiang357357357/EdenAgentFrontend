@@ -30,7 +30,7 @@ export function CloudMembersPanel({ owner, space, busy }: { owner: SharedWorkspa
     <h2 className="text-base font-semibold">云端共享权限 · {space.name}</h2>
     <p className="text-xs text-text-muted">直接管理此云主机的资料库权限，无需先选择本机同步目录。</p>
     {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-    <SharedWorkspaceMembers members={members} devices={devices} busy={busy || loading} canManage
-      onSet={(id, role) => void change(id, role)} onRemove={id => void change(id)} />
+    <SharedWorkspaceMembers key={`${space.hostDeviceId}:${space.id}`} members={members} devices={devices} busy={busy || loading} canManage
+      onSet={(id, role) => void change(id, role)} onRemove={id => change(id)} />
   </section>
 }

@@ -14,7 +14,7 @@ export interface PluginUiLoadedView {
   legacySource?: string
   instanceId?: string
 }
-export interface LoadedExtension { module: PluginUiModule; controller: ExtensionController; signal: AbortSignal }
+export interface LoadedExtension { module: PluginUiModule & { resources?: Record<string, string> }; controller: ExtensionController; signal: AbortSignal }
 interface LoadedModule { descriptor: PluginUiModule; controller: AbortController; dispose: () => void; extension?: ExtensionController }
 export interface PluginUiSnapshot { views: readonly PluginUiLoadedView[]; errors: readonly string[]; extensions: readonly LoadedExtension[]; catalogReady:boolean }
 export class PluginUiRuntime {
@@ -81,13 +81,14 @@ export class PluginUiRuntime {
     const bytes = new TextEncoder().encode(loaded.source)
     const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('')
     if (digest !== descriptor.sha256) throw new Error('插件模块完整性校验失败')
+    await verifyResources(loaded)
     if (this.stopped || generation !== this.generation) return
     if (descriptor.document.apiVersion === 2) { await this.loadExtension(key, loaded, generation); return }
     const lifetime = new AbortController()
     for (const view of loaded.document.views) {
       const viewKey = `${key}/${view.id}`
       this.registrations.set(viewKey, { key: viewKey, module: loaded, view, signal: lifetime.signal,
-        legacySource: loaded.source, Component: () => null })
+        legacySource: loaded.source, resources: loaded.resources, Component: () => null })
     }
     const dispose = () => {
       lifetime.abort()
@@ -100,11 +101,6 @@ export class PluginUiRuntime {
   }
   private async loadExtension(key: string, loaded: PluginUiModule & { source: string; resources?: Record<string, string> }, generation: number) {
     const resources = loaded.resources ?? {}
-    for (const [name, asset] of Object.entries(loaded.assets ?? {})) {
-      const bytes = new TextEncoder().encode(resources[name] ?? '')
-      const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-      if (bytes.length !== asset.byteLength || digest !== asset.sha256) throw new Error(`扩展资源完整性校验失败：${name}`)
-    }
     if (this.stopped || generation !== this.generation) return
     const lifetime = new AbortController(), extension = new ExtensionController(loaded, loaded.source, () => {
       const diagnostic = extension.status()
@@ -137,4 +133,11 @@ export class PluginUiRuntime {
   }
 }
 function moduleKey(module: PluginUiModule) { return `${module.pluginId}/${module.componentId}` }
+async function verifyResources(loaded: PluginUiModule & { resources?: Record<string, string> }) {
+  for (const [name, asset] of Object.entries(loaded.assets ?? {})) {
+    const bytes = new TextEncoder().encode(loaded.resources?.[name] ?? '')
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+    if (bytes.length !== asset.byteLength || digest !== asset.sha256) throw new Error(`扩展资源完整性校验失败：${name}`)
+  }
+}
 function fingerprint(module: PluginUiModule) { return JSON.stringify([module.revision, module.sha256, module.document, module.assets]) }

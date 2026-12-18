@@ -1,6 +1,6 @@
 /** One authenticated connection. Failed mutations are never replayed. */
-function createRealmRpcConnection({ url, token, origin, accountToken, workspaceId, WebSocketClass, timeoutMs, notify }) {
-  const socket = new WebSocketClass(url, ['eden-agent-rpc-v2', `eden-agent-token.${token}`])
+function createRealmRpcConnection({ url, token, origin, accountToken, workspaceId, WebSocketClass, timeoutMs, notify, eventMode = 'reminders' }) {
+  const socket = new WebSocketClass(url, ['eden-agent-rpc-v3', `eden-agent-token.${token}`])
   const pending = new Map()
   let closed = false, initialized = false, nextId = 1, resolveReady, rejectReady
   const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject })
@@ -48,8 +48,8 @@ function createRealmRpcConnection({ url, token, origin, accountToken, workspaceI
     if (closed) return
     try {
       socket.send(JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {
-        protocolVersion: 2, runtimeOrigin: origin, clientName: 'eden-desktop-reminders', clientVersion: '2.0.0',
-        capabilities: [], eventMode: 'reminders', ...(origin === 'mon' ? { coreToken: accountToken } : {}),
+        protocolVersion: 3, runtimeOrigin: origin, clientName: 'eden-desktop-' + eventMode, clientVersion: '2.0.0',
+        capabilities: [], eventMode, ...(origin === 'mon' ? { coreToken: accountToken } : {}),
         ...(workspaceId ? { workspaceId } : {}),
       } }))
     } catch (error) { close(error) }
@@ -62,12 +62,15 @@ function createRealmRpcConnection({ url, token, origin, accountToken, workspaceI
       if (!message || typeof message !== 'object' || Array.isArray(message)) throw new Error('Invalid desktop RPC response')
       if (message.id === 0 && !initialized) {
         if (message.error) throw new Error(String(message.error.message || 'Desktop RPC initialization failed'))
-        if (message.result?.runtimeOrigin !== origin || message.result?.protocolVersion !== 2) throw new Error('Desktop RPC world mismatch')
+        if (message.result?.runtimeOrigin !== origin || message.result?.protocolVersion !== 3) throw new Error('Desktop RPC world mismatch')
         if (workspaceId && message.result?.workspaceId !== workspaceId) throw new Error('服务属于其他 EDEN 工作区，请使用对应的配置管理和客户端')
         initialized = true; clearTimeout(initializationTimer); resolveReady()
       } else if (initialized && message.method === 'desktop.reminder.changed' && message.id === undefined) {
         if (message.params?.runtimeOrigin !== origin) throw new Error('Desktop RPC world mismatch')
         notify({ type: 'changed' })
+      } else if (initialized && eventMode === 'browser' && message.id === undefined
+        && ['browser.host.request', 'browser.host.cancel'].includes(message.method)) {
+        notify({ type: message.method, params: message.params })
       } else if (initialized && pending.has(message.id)) {
         if (!Object.hasOwn(message, 'result') && !message.error) throw new Error('Invalid desktop RPC response')
         pending.get(message.id).finish(message.error ? new Error(String(message.error.message || 'Desktop RPC failed')) : null, message.result)

@@ -36,7 +36,7 @@ export type RuntimeModelConfig = {
   current?: RuntimeModelOption | null
   vision?: RuntimeModelOption | null
   director?: RuntimeModelOption | null
-  actors?: { assistantId: number | string; name: string; current: RuntimeModelOption | null }[]
+  actors?: { actorId: number | string; name: string; current: RuntimeModelOption | null }[]
   options: RuntimeModelOption[]
 }
 
@@ -81,8 +81,8 @@ export function mapRuntimeModelCatalog(catalog: RuntimeModelCatalogInfo): Runtim
     serviceType: catalog.serviceType,
     vendors,
     assistant: {
-      id: modelEntityId(catalog.assistant?.id ?? null),
-      name: catalog.assistant?.name,
+      id: modelEntityId(catalog.character?.id ?? null),
+      name: catalog.character?.displayName,
     },
     character: {
       id: modelEntityId(catalog.character?.id ?? null),
@@ -94,9 +94,9 @@ export function mapRuntimeModelCatalog(catalog: RuntimeModelCatalogInfo): Runtim
     director: readModelOption('director' in catalog ? catalog.director : null),
     actors: catalog.actors.flatMap(value => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return []
-      const id = modelEntityId(value.assistantId ?? null)
-      return id === undefined ? [] : [{ assistantId: id,
-        name: typeof value.assistantName === 'string' ? value.assistantName : `角色 ${id}`,
+      const id = modelEntityId(value.actorId ?? null)
+      return id === undefined ? [] : [{ actorId: id,
+        name: typeof value.actorName === 'string' ? value.actorName : `角色 ${id}`,
         current: readModelOption(value.main) }]
     }),
   }
@@ -129,8 +129,8 @@ export function mapLocalRuntimeModel(info: RuntimeModelInfo): RuntimeModelConfig
 /** The server's current binding is readable while catalog refresh would reconfigure a busy session. */
 export function mapBoundRuntimeModels(info: RuntimeModelInfo): RuntimeModelConfig {
   const option = (status: RuntimeModelInfo) => status.available ? mapLocalRuntimeModel(status).current ?? null : null
-  const actors = (info.actors ?? []).flatMap(actor => actor.assistantID == null ? [] : [{
-    assistantId: actor.assistantID, name: `角色 ${actor.assistantID}`, current: option(actor),
+  const actors = (info.actors ?? []).flatMap(actor => actor.actorId == null ? [] : [{
+    actorId: actor.actorId, name: `角色 ${actor.actorId}`, current: option(actor),
   }])
   const current = info.mode === 'multi_actor' ? null : option(info)
   const director = info.director ? option(info.director) : null
@@ -142,11 +142,11 @@ export function mapBoundRuntimeModels(info: RuntimeModelInfo): RuntimeModelConfi
 
 export function modelSelection(config: RuntimeModelConfig, key: string) {
   const actors = config.actors ?? []
-  const actor = actors.find(item => `actor:${item.assistantId}` === key)
+  const actor = actors.find(item => `actor:${item.actorId}` === key)
   const target: ModelSelectionTarget | undefined = actors.length > 1 ?
-    actor ? { kind: 'actor', assistantId: actor.assistantId } : { kind: 'director' } : undefined
+    actor ? { kind: 'actor', actorId: actor.actorId } : { kind: 'director' } : undefined
   const current = target ? actor?.current ?? (actor ? null : config.director) : config.current
-  return { target, key: target?.kind === 'actor' ? `actor:${target.assistantId}` : 'director',
+  return { target, key: target?.kind === 'actor' ? `actor:${target.actorId}` : 'director',
     options: config.options.map(option => ({ ...option,
       selected: current ? String(option.aiEntityId) === String(current.aiEntityId) : target ? false : option.selected })) }
 }

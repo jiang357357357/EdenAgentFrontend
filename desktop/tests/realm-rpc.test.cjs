@@ -23,7 +23,7 @@ test('Mon desktop requests authenticate initialize with the current Core login o
     if (request.method === 'initialize') {
       initializations.push(request.params)
       if (request.params.coreToken !== token) socket.send(JSON.stringify({ id: request.id, error: { message: 'Login required' } }))
-      else socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'mon' } }))
+      else socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'mon' } }))
     } else socket.send(JSON.stringify({ id: request.id, result: [{ state: 'pending' }] }))
   })
   const rpc = createRealmRpc({ capability: fixture.capability, coreToken: () => token, WebSocketClass: WebSocket })
@@ -38,7 +38,7 @@ test('local desktop requests never read or transmit Core credentials', async t =
   const fixture = await server(t, (request, socket) => {
     if (request.method === 'initialize') {
       assert.equal(Object.hasOwn(request.params, 'coreToken'), false)
-      socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'local' } }))
+      socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'local' } }))
     } else socket.send(JSON.stringify({ id: request.id, result: [] }))
   })
   const rpc = createRealmRpc({ capability: fixture.capability, coreToken: () => { throw new Error('Must not read Mon login') }, WebSocketClass: WebSocket })
@@ -59,7 +59,7 @@ test('repeated and concurrent requests reuse one authenticated connection per wo
   const fixture = await server(t, (request, socket) => {
     if (request.method === 'initialize') {
       initializations++
-      socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'mon' } }))
+      socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'mon' } }))
     } else socket.send(JSON.stringify({ id: request.id, result: request.params.value }))
   })
   const rpc = createRealmRpc({ capability: fixture.capability, coreToken: () => 'fixture-account', WebSocketClass: WebSocket })
@@ -73,7 +73,7 @@ test('repeated and concurrent requests reuse one authenticated connection per wo
 test('a cancelled request does not close the shared connection or cancel another request', async t => {
   const controller = new AbortController()
   const fixture = await server(t, (request, socket) => {
-    if (request.method === 'initialize') socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'mon' } }))
+    if (request.method === 'initialize') socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'mon' } }))
     else if (request.method === 'cancel') controller.abort()
     else socket.send(JSON.stringify({ id: request.id, result: 'still-connected' }))
   })
@@ -90,7 +90,7 @@ test('out-of-order responses use distinct IDs and remain on one connection', asy
   const fixture = await server(t, (request, socket) => {
     if (request.method === 'initialize') {
       assert.equal(request.params.eventMode, 'reminders')
-      socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'local' } }))
+      socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'local' } }))
     } else {
       queued.push(request)
       if (queued.length === 2) for (const value of queued.toReversed()) socket.send(JSON.stringify({ id: value.id, result: value.params.value }))
@@ -105,7 +105,7 @@ test('out-of-order responses use distinct IDs and remain on one connection', asy
 test('a disconnected connection notifies once and reconnects on the next request', async t => {
   let initializations = 0
   const fixture = await server(t, (request, socket) => {
-    if (request.method === 'initialize') { initializations++; socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'local' } })) }
+    if (request.method === 'initialize') { initializations++; socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'local' } })) }
     else socket.send(JSON.stringify({ id: request.id, result: [] }))
   })
   const rpc = createRealmRpc({ capability: fixture.capability, WebSocketClass: WebSocket }), notifications = []
@@ -126,7 +126,7 @@ test('a disconnected connection notifies once and reconnects on the next request
 test('timeout closes the connection without replaying an unconfirmed mutation', async t => {
   let mutations = 0
   const fixture = await server(t, (request, socket) => {
-    if (request.method === 'initialize') socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'local' } }))
+    if (request.method === 'initialize') socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'local' } }))
     else if (request.method === 'desktop.reminder.close') mutations++
     else socket.send(JSON.stringify({ id: request.id, result: [] }))
   })
@@ -140,7 +140,7 @@ test('timeout closes the connection without replaying an unconfirmed mutation', 
 test('Mon invalidation leaves the local connection open and ignores stale notifications', async t => {
   const initializations = []
   const fixture = await server(t, (request, socket) => {
-    if (request.method === 'initialize') { initializations.push(request.params); socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: request.params.runtimeOrigin } })) }
+    if (request.method === 'initialize') { initializations.push(request.params); socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: request.params.runtimeOrigin } })) }
     else socket.send(JSON.stringify({ id: request.id, result: [] }))
   })
   let token = 'account-a'
@@ -163,7 +163,7 @@ test('Mon invalidation leaves the local connection open and ignores stale notifi
 test('world mismatch fails initialization rather than issuing a reminder request', async t => {
   const fixture = await server(t, (request, socket) => {
     assert.equal(request.method, 'initialize')
-    socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 2, runtimeOrigin: 'mon' } }))
+    socket.send(JSON.stringify({ id: request.id, result: { protocolVersion: 3, runtimeOrigin: 'mon' } }))
   })
   const rpc = createRealmRpc({ capability: fixture.capability, WebSocketClass: WebSocket })
   t.after(() => rpc.close())

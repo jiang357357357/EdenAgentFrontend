@@ -4,18 +4,18 @@ import { isCompactionMessage } from './compaction-display'
 export type MessageGroupPosition = "single" | "first" | "middle" | "last"
 
 export type MessageGroupMember = Pick<MessageData, "id" | "role" | "kind" | "runID"> & {
-  speaker?: Pick<Partial<NonNullable<MessageData["speaker"]>>, "assistantID" | "characterID" | "assistantName" | "characterName">
+  speaker?: Pick<Partial<NonNullable<MessageData["speaker"]>>, "actorId" | "characterID" | "actorName" | "characterName">
 }
 
 function speakerIdentity(message: MessageGroupMember): string | undefined {
   const speaker = message.speaker
-  if (speaker?.assistantID !== undefined && speaker.assistantID !== null) {
-    return `assistant:${String(speaker.assistantID)}`
+  if (speaker?.actorId !== undefined && speaker.actorId !== null) {
+    return `assistant:${String(speaker.actorId)}`
   }
   if (speaker?.characterID !== undefined && speaker.characterID !== null) {
     return `character:${String(speaker.characterID)}`
   }
-  const name = speaker?.assistantName || speaker?.characterName
+  const name = speaker?.actorName || speaker?.characterName
   return name ? `name:${name}` : undefined
 }
 

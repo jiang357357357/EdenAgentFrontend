@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { DangerButton } from "../feedback/DangerButton"
 import { Monitor, MonitorSmartphone } from "lucide-react"
 import type { SharedDevice } from "../../lib/shared-workspace-client"
 import { sharedButtonClass } from "./shared-workspace-view"
@@ -8,9 +8,8 @@ export function SharedWorkspaceDevices({ devices, busy, expanded = false, curren
   busy: boolean
   expanded?: boolean
   currentDeviceId?: string
-  onRevoke(deviceId: string): void
+  onRevoke(deviceId: string): void | Promise<unknown>
 }) {
-  const [confirmId, setConfirmId] = useState("")
   return <details open={expanded} className="rounded-xl border border-border/70 bg-library-card p-4 text-sm sm:p-5">
     <summary className="cursor-pointer font-medium">
       <span className="ml-1 inline-flex items-center gap-2"><MonitorSmartphone className="h-4 w-4 text-accent" />所选主机的已配对设备<span className="text-xs tabular-nums text-text-muted">({devices.length})</span></span>
@@ -26,14 +25,9 @@ export function SharedWorkspaceDevices({ devices, busy, expanded = false, curren
           </div>
         </div>
         <p className="break-all font-mono text-xs text-text-muted">{device.deviceId}</p>
-        {!device.revoked && !device.local && device.deviceId !== currentDeviceId ? <button type="button" className={sharedButtonClass} disabled={busy} onClick={() => setConfirmId(device.deviceId)}>撤销配对</button> : null}
-        {confirmId === device.deviceId && !device.revoked ? <div className="space-y-2 border-t border-border pt-3">
-          <p className="text-xs">确认撤销此设备？</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={sharedButtonClass} disabled={busy} onClick={() => { onRevoke(device.deviceId); setConfirmId(""); }}>确认撤销</button>
-            <button type="button" className={sharedButtonClass} disabled={busy} onClick={() => setConfirmId("")}>取消</button>
-          </div>
-        </div> : null}
+        {!device.revoked && !device.local && device.deviceId !== currentDeviceId ? <DangerButton className={sharedButtonClass} disabled={busy}
+          heading="撤销设备配对" action="确认撤销" message={`“${device.name}”将失去访问所选主机资料库的权限。`}
+          onConfirm={() => onRevoke(device.deviceId)}>撤销配对</DangerButton> : null}
       </div>)}
     </div>}
   </details>

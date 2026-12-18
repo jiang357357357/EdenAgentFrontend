@@ -1,68 +1,94 @@
-import { ArrowUpRight, ChevronRight, FolderSync } from "lucide-react"
-import { useSharedWorkspace, type SharedWorkspaceScope } from "./use-shared-workspace"
-import { sharedWorkspaceLabel } from "./shared-workspace-view"
-import { useEffect, useId, useState } from 'react'
-import { readSharedDirectory } from '../../lib/shared-workspace-client'
-import { getRuntimeOriginRevision } from '../../lib/runtime-origin'
+import { RefreshCw, Settings2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { getRuntimeOriginRevision, getStoredRuntimeOrigin } from '../../lib/runtime-origin'
+import { readSharedDirectory, type SharedFileTarget, type SharedWorkspaceStatus } from '../../lib/shared-workspace-client'
+import { FileTreeFilter } from '../layout/FileTreeControls'
+import { useSharedWorkspace, type SharedWorkspaceScope } from './use-shared-workspace'
+import { sharedWorkspaceLabel } from './shared-workspace-view'
 import { SharedWorkspaceFiles } from './SharedWorkspaceFiles'
 
-export function SharedWorkspaceEntry({ sessionId, onOpen }: {
+type Selection = Awaited<ReturnType<typeof readSharedDirectory>>
+interface Props {
   sessionId: string
+  filter: string
+  onFilter(value: string): void
   onOpen(scope: SharedWorkspaceScope): void
-}) {
-  const [selection, setSelection] = useState<Awaited<ReturnType<typeof readSharedDirectory>>>()
-  const [directoryRefresh, setDirectoryRefresh] = useState(0)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true, request = 0
-    const revision = getRuntimeOriginRevision()
-    const refresh = () => {
-      const current = ++request
-      void readSharedDirectory(sessionId).then(value => {
-        if (active && current === request && revision === getRuntimeOriginRevision()) { setSelection(value); setError('') }
-      }).catch(reason => { if (active && current === request && revision === getRuntimeOriginRevision()) setError(String(reason)) })
-    }
-    refresh()
-    window.addEventListener('edenagent:shared-directory-changed', refresh)
-    return () => { active = false; window.removeEventListener('edenagent:shared-directory-changed', refresh) }
-  }, [sessionId, directoryRefresh])
-  if (!selection) return <div className="border-b border-border px-3 py-2 text-xs text-text-muted">{error || '正在读取共享资料库…'}</div>
-  return <SharedEntryStatus key={`${selection.revision}:${selection.path}`} directoryPath={selection.path} sessionId={sessionId}
-    onOpen={onOpen} refreshDirectory={() => { setSelection(undefined); setDirectoryRefresh(value => value + 1) }} />
+  onPreview(target: SharedFileTarget): void
+  selected?: SharedFileTarget
 }
 
-function SharedEntryStatus({ directoryPath, sessionId, onOpen, refreshDirectory }: SharedWorkspaceScope & {
-  onOpen(scope: SharedWorkspaceScope): void
-  refreshDirectory(): void
-}) {
-  const scope = { directoryPath, sessionId }
-  const owner = useSharedWorkspace(scope, { onPostureDirectoryChanged: refreshDirectory })
-  const { status, posture, error } = owner.state
-  const [expandedBinding, setExpandedBinding] = useState<string | null>(null)
-  const treeId = useId()
-  const binding = status?.available && status.bound && status.spaceId && posture
-    ? `${posture.revision}:${status.spaceId}` : null
-  const expanded = binding !== null && expandedBinding === binding && owner.isCurrent()
-  const feedback = error || sharedWorkspaceLabel(status)
-
-  return <div className="border-b border-border px-3 py-2">
-    <div className="flex items-center gap-1">
-      <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1.5 text-left text-sm text-text enabled:hover:bg-card"
-        disabled={!binding} aria-expanded={expanded} aria-controls={treeId}
-        onClick={() => { if (owner.isCurrent()) setExpandedBinding(expanded ? null : binding) }}>
-        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-text-muted motion-safe:transition-transform ${expanded ? 'rotate-90' : ''} ${binding ? '' : 'opacity-40'}`} aria-hidden="true" />
-        <FolderSync className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">共享资料库</span>
-      </button>
-      <button type="button" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-text-muted hover:bg-card hover:text-text"
-        aria-label="打开共享资料库管理" title="打开共享资料库管理" onClick={() => { if (owner.isCurrent()) onOpen(scope) }}>
-        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-    </div>
-    {feedback ? <p className="break-words px-1 text-xs text-text-muted" role={error ? "alert" : "status"}>{feedback}</p> : null}
-    <div id={treeId} hidden={!expanded}>
-      {expanded && status?.spaceId ? <SharedWorkspaceFiles key={binding} scope={scope} spaceId={status.spaceId}
-        lastSync={status.lastSync} isCurrent={owner.isCurrent} /> : null}
-    </div>
+export function SharedWorkspaceEntry(props: Props) {
+  const { sessionId } = props
+  const [selection, setSelection] = useState<Selection>()
+  const [reload, setReload] = useState(0)
+  const [error, setError] = useState('')
+  const local = getStoredRuntimeOrigin() === 'local'
+  const refresh = () => { setSelection(undefined); setError(''); setReload(value => value + 1) }
+  useEffect(() => {
+    if (!sessionId || local) return
+    let active = true
+    const revision = getRuntimeOriginRevision()
+    const current = () => active && revision === getRuntimeOriginRevision()
+    const changed = () => { if (!current()) refresh() }
+    void readSharedDirectory(sessionId).then(value => {
+      if (current()) setSelection(value)
+    }).catch(reason => { if (current()) setError(String(reason)) })
+    window.addEventListener('edenagent:shared-directory-changed', refresh)
+    window.addEventListener('edenagent:account-changed', changed)
+    window.addEventListener('edenagent:runtime-origin-changed', changed)
+    window.addEventListener('storage', changed)
+    return () => {
+      active = false
+      window.removeEventListener('edenagent:shared-directory-changed', refresh)
+      window.removeEventListener('edenagent:account-changed', changed)
+      window.removeEventListener('edenagent:runtime-origin-changed', changed)
+      window.removeEventListener('storage', changed)
+    }
+  }, [sessionId, local, reload])
+  if (!selection || !sessionId || local) return <div className="workbench-workspace-tree-list">
+    <p role={error ? 'alert' : 'status'}>{local ? '请登录伊甸园账号使用共享资料库' : !sessionId ? '请先选择会话' : error || '正在读取共享资料库…'}
+      {error && <button type="button" onClick={refresh}>重试</button>}</p>
   </div>
+  return <SharedEntryStatus key={selection.revision} {...props} selection={selection} refreshDirectory={refresh} />
+}
+
+function syncIndicator(status: SharedWorkspaceStatus | null) {
+  if (!status?.available || !status.bound) return ['未连接', 'bg-text-muted']
+  if (status.conflicts || status.state === 'conflict') return [status.conflicts ? status.conflicts + ' 个冲突' : '有冲突', 'bg-warning']
+  if (status.paused) return ['已暂停', 'bg-warning']
+  if (status.state === 'offline') return ['离线', 'bg-text-muted']
+  if (status.error) return ['同步失败', 'bg-danger']
+  if (status.state === 'syncing') return ['同步中', 'bg-accent motion-safe:animate-pulse']
+  if (status.pending) return [status.pending + ' 项待同步', 'bg-warning']
+  return status.lastSync ? ['已同步', 'bg-success'] : ['等待同步', 'bg-text-muted']
+}
+
+function SharedEntryStatus({ sessionId, onOpen, onPreview, selected, selection, filter, onFilter, refreshDirectory }:
+  Props & { selection: Selection; refreshDirectory(): void }) {
+  const scope = { directoryPath: selection.path, sessionId }
+  const owner = useSharedWorkspace(scope, { onPostureDirectoryChanged: refreshDirectory, directoryRevision: selection.revision })
+  const { status, posture, error, loading } = owner.state
+  const [revision, setRevision] = useState(0)
+  const bound = status?.available && status.bound && status.spaceId && posture && owner.isCurrent()
+  const [label, dot] = syncIndicator(status)
+  const feedback = error || selection.error || sharedWorkspaceLabel(status)
+  const manage = () => { if (owner.isCurrent()) onOpen(scope) }
+  return <>
+    <div className="workbench-workspace-tree-header">
+      <div role="status" title={feedback || selection.path} className="flex min-w-0 flex-1 items-center gap-2 px-2 text-xs text-text-muted">
+        <span className={'h-2 w-2 shrink-0 rounded-full ' + dot} /><span className="truncate">{loading ? '读取中' : label}</span>
+      </div>
+      <button type="button" className="workbench-icon" aria-label="刷新共享文件" title="刷新共享文件"
+        onClick={() => { void owner.refresh(); setRevision(value => value + 1) }}><RefreshCw size={15} /></button>
+      <button type="button" className="workbench-icon" aria-label="打开共享资料库管理" title="打开共享资料库管理" onClick={manage}><Settings2 size={16} /></button>
+    </div>
+    <FileTreeFilter label="搜索共享文件" value={filter} onChange={onFilter} disabled={!bound} />
+    <div className="workbench-workspace-tree-list surface-scrollbars">
+      {(error || !bound) && feedback && <p role={error ? 'alert' : 'status'}>{feedback}</p>}
+      {!loading && !bound && <button className="workbench-workspace-choose text-sm" type="button" onClick={manage}>管理共享资料库</button>}
+      {bound && status?.spaceId && <SharedWorkspaceFiles key={status.spaceId} scope={scope} spaceId={status.spaceId}
+        directoryRevision={selection.revision} lastSync={status.lastSync} revision={revision} isCurrent={owner.isCurrent}
+        filter={filter} onPreview={onPreview} selected={selected} />}
+    </div>
+  </>
 }

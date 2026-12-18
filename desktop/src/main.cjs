@@ -1,7 +1,7 @@
 require('./app/installed-launch.cjs').assertInstalledLaunch()
 const { createDesktopReminderService } = require("./reminders/reminder-service.cjs")
 const { createDesktopControlService } = require("./desktop-control/control-service.cjs")
-const { app, BrowserWindow, Menu, Tray, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, protocol, screen, net, session, shell } = require("electron")
+const { app, BrowserWindow, WebContentsView, Menu, Tray, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, protocol, screen, net, session, shell } = require("electron")
 require('./app/extension-renderers.cjs').configureExtensionRenderers(app)
 const { execFile, spawn } = require("node:child_process")
 const fs = require("node:fs")
@@ -18,6 +18,7 @@ const { createCoreCommandHandlers } = require("./ipc/core-command-handlers.cjs")
 const { parseCoreError } = require("./ipc/core-response-error.cjs")
 const { createWindowCommandHandlers } = require("./ipc/window-command-handlers.cjs")
 const { createClipboardCommandHandlers } = require("./ipc/clipboard-command-handlers.cjs")
+const { createWorkbenchBrowser } = require("./browser/browser-service.cjs")
 const { createPetGroupDrag, petGroupPositionAtPointer } = require("./pet/pet-group-drag.cjs")
 const { createGlobalPointerObserver } = require("./pet/global-pointer-observer.cjs")
 const { calculatePetWindowBounds, calculatePetWindowLayout, petCoordinate } = require("./pet/pet-layout.cjs")
@@ -171,6 +172,19 @@ let desktopEnvironmentBroadcastTimer = null
 let authSession = null
 let authVerification = null
 let authSessionRevision = 0
+const workbenchBrowser = createWorkbenchBrowser({
+  WebContentsView, session, shell, clipboard, getWindow: () => mainWindow,
+  getAccount: origin => authSession?.response?.user?.id != null ? String(authSession.response.user.id) : origin === 'local' ? 'local' : null,
+  isInternalUrl: url => isInternalAppUrl(url, navigationPolicyOptions()),
+  protectedOrigins: () => {
+    let core = `http://${DEFAULT_CORE_HOST}:${DEFAULT_CORE_PORT}`
+    try { core = resolveCoreBaseUrl() } catch { /* A standalone local workspace may omit Core. */ }
+    return [core, navigationPolicyOptions().devOrigin,
+      `http://127.0.0.1:${process.env.EDEN_AGENT_MON_PORT || process.env.EDEN_AGENT_SERVER_PORT || 40092}`,
+      `http://127.0.0.1:${process.env.EDEN_AGENT_LOCAL_PORT || 40093}`]
+  },
+  capability: origin => rustServer.capability(origin), coreToken: () => authSession?.token ?? null,
+})
 const AUTH_VERIFICATION_TTL_MS = 30_000
 const pointerObserverExecutablePath =
   process.env.EDEN_AGENT_POINTER_OBSERVER?.trim() ||
@@ -294,6 +308,7 @@ function setAuthSession(token, response) {
   if (previousToken !== authSession?.token) {
     desktopReminders.authenticationChanged()
     desktopControl.authenticationChanged()
+    workbenchBrowser.accountChanged()
   }
   broadcastAuthState(authSession
     ? { type: "authenticated", token: authSession.token, response: authSession.response }
@@ -730,7 +745,7 @@ function createWindow() {
     icon: resolveWindowIcon(),
     webPreferences: {
       preload,
-      ...(customTitlebar ? { additionalArguments: ["--eden-custom-main-titlebar"] } : {}),
+      additionalArguments: ["--eden-workbench-window", ...(customTitlebar ? ["--eden-custom-main-titlebar"] : [])],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -741,6 +756,7 @@ function createWindow() {
 
   attachPrimaryRendererStartup(mainWindow, { ipcMain, onReady: () => { desktopReminders.start(); desktopControl.start() } })
   attachMainWindowVisibility(mainWindow, { ipcMain })
+  workbenchBrowser.attach(mainWindow)
   mainWindow.once("ready-to-show", () => {
     mainWindow?.show()
   })
@@ -1081,6 +1097,7 @@ function watchQuitFlag() {
 registerDesktopIpc({
   ipcMain,
   handlers: {
+    workbench_browser: workbenchBrowser.command,
     ...createCoreCommandHandlers({
       resolveCoreBaseUrl,
       getDevAccount,

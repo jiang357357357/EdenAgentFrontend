@@ -45,13 +45,13 @@ function fixture(sessionIDs = ["session-1"]) {
 test("one completed turn shows its full tool and multi-speaker duration only below the final assistant", () => {
   const f = fixture()
   f.emit("turn.started", 1_000)
-  f.reply("tool-phase", 2_000, { message: { speaker: { assistantID: "alice", assistantName: "Alice" }, content: [
+  f.reply("tool-phase", 2_000, { message: { speaker: { actorId: "alice", actorName: "Alice" }, content: [
     { type: "text", text: "Checking" }, { type: "toolCall", id: "tool-1", name: "exec_command", arguments: { command: "fixture" } },
   ] } })
   f.emit("agent.message_end", 6_000, { message: { role: "toolResult", toolCallId: "tool-1", toolName: "exec_command",
     timestamp: 6_000, content: [{ type: "text", text: "Done" }], isError: false } })
-  f.reply("alice-final", 7_000, { message: { speaker: { assistantID: "alice", assistantName: "Alice" } } })
-  f.reply("bob-final", 9_000, { message: { speaker: { assistantID: "bob", assistantName: "Bob" } } })
+  f.reply("alice-final", 7_000, { message: { speaker: { actorId: "alice", actorName: "Alice" } } })
+  f.reply("bob-final", 9_000, { message: { speaker: { actorId: "bob", actorName: "Bob" } } })
   assert.deepEqual(f.durations(), [], "Finishing a message or a speaker is not completing the whole turn")
   f.emit("turn.completed", 10_000)
   assert.deepEqual(f.durations(), [["bob-final", 9_000]])

@@ -3,10 +3,12 @@ import test from 'node:test'
 import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { mkdtemp, readFile, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { rendererStyles } from './fixtures/renderer-styles.mjs'
+import { extensionFrameEsbuild } from './fixtures/extension-frame-esbuild.mjs'
 
 test('isolated Electron verifies session context menu, archive failure/recovery, restore and deletion', {
   timeout: 60000, skip: process.platform !== 'win32' ? 'Windows renderer acceptance' : false,
@@ -19,15 +21,13 @@ test('isolated Electron verifies session context menu, archive failure/recovery,
     await build({ absWorkingDir: webRoot, entryPoints: ['tests/fixtures/session-context-menu-renderer.tsx'],
       outfile: join(scratch, 'renderer.js'), bundle: true, format: 'iife', platform: 'browser', jsx: 'automatic',
       define: { 'process.env.NODE_ENV': '"development"', 'import.meta': '{}' },
-      plugins: [{ name: 'archive-host', setup(builder) {
+      plugins: [extensionFrameEsbuild(), { name: 'archive-host', setup(builder) {
         builder.onResolve({ filter: /\/lib\/rpc-transport$/ }, args => {
           if (args.importer.endsWith('AllSessionsPage.tsx')) return { path: join(webRoot, 'tests/fixtures/session-context-menu-host.ts') }
         })
       } }], logOverride: { 'import-is-undefined': 'silent' } })
-    const built = await readFile(join(webRoot, 'dist/index.html'), 'utf8')
-    const css = /href="(?:\.?\/)?(assets\/[^"<>]+\.css)"/.exec(built)?.[1]
-    assert.ok(css, 'run the isolated frontend build first')
-    await writeFile(join(scratch, 'index.html'), `<!doctype html><html><meta charset="utf-8"><link rel="stylesheet" href="${pathToFileURL(join(webRoot, 'dist', css)).href}"><body class="bg-bg text-text"><script src="renderer.js"></script></body></html>`)
+    await rendererStyles(webRoot, scratch)
+    await writeFile(join(scratch, 'index.html'), `<!doctype html><html><meta charset="utf-8"><link rel="stylesheet" href="renderer.css"><body class="bg-bg text-text"><script src="renderer.js"></script></body></html>`)
     await mkdir(evidence, { recursive: true })
     await writeFile(join(scratch, 'main.cjs'), `
 const { app, BrowserWindow } = require('electron');

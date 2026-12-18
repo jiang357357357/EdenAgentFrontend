@@ -40,7 +40,7 @@ test('real sockets keep first connection silent and notify only after actual rec
       const reply = result => socket.send(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
       if (message.method === 'initialize') {
         connection.sessionId = message.params.sessionId; connection.mode = page.url().endsWith('/baseline') ? 'baseline' : 'fixed'
-        reply({ protocolVersion: 2, serverName: 'isolated fixture', serverVersion: 'test', agentCoreVersion: 'test', runtimeOrigin: 'local', capabilities: [] })
+        reply({ protocolVersion: 3, serverName: 'isolated fixture', serverVersion: 'test', agentCoreVersion: 'test', runtimeOrigin: 'local', capabilities: [] })
       } else if (message.method === 'event.list') {
         if (failC && connection.sessionId.startsWith('3')) {
           socket.send(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: 'fixture snapshot failure' } })); return

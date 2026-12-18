@@ -1,3 +1,4 @@
+import { ContextMenu } from '../feedback/ContextMenu'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { extensionTreeItemSchema, type ExtensionTreeItem } from '@eden/api'
@@ -5,6 +6,7 @@ import type { PluginUiHost } from '@eden/plugin-sdk/ui'
 import type { PluginUiLoadedView } from '../../lib/plugin-ui-runtime'
 import { invokeExtension } from '../../lib/extensions/extension-invocation'
 import { usePluginUi } from './PluginUiProvider'
+import { ExtensionIcon, menuIcon } from './ExtensionIcon'
 import { ExtensionContributionContext, useExtensionWorkbenchActions } from './ExtensionWorkbenchContext'
 import { matchesContribution } from '../../lib/extensions/contribution-context'
 import { extensionViewActions } from './extension-view-actions'
@@ -61,10 +63,13 @@ export function ExtensionTree({ view, host }: { view: PluginUiLoadedView; host: 
   return <section aria-label={view.view.title} className="h-full overflow-auto">
     <header className="flex items-center justify-between border-b border-border p-2"><span>{view.view.title}</span><button disabled={busy} onClick={() => setRevision(value => value + 1)}>刷新</button></header>
     {busy && <p role="status" className="p-2 text-text-muted">正在读取…</p>}{error && <p role="alert" className="p-2 text-danger">{error}</p>}{render('')}
-    {menu && document.apiVersion === 2 && <div role="menu" aria-label="节点操作" className="fixed z-50 rounded border border-border bg-surface p-2 shadow-lg" style={{ left: menu.x, top: menu.y }}>
+    {menu && document.apiVersion === 2 && <ContextMenu label="节点操作" x={menu.x} y={menu.y} onClose={() => setMenu(undefined)}>
       {document.contributes.menus.filter(item => item.location === 'view/item/context' && (!item.view || item.view === view.view.id)
-        && matchesContribution(item.when, context) && document.contributes.commands.some(command => command.id === item.command && matchesContribution(command.when, context))).map(item => <button role="menuitem" className="block p-2" key={item.command} onClick={() => { setMenu(undefined); void run(item.command, [menu.item.id]) }}>{document.contributes.commands.find(command => command.id === item.command)?.title}</button>)}
+        && matchesContribution(item.when, context) && document.contributes.commands.some(command => command.id === item.command && matchesContribution(command.when, context))).map(item =>
+          <button role="menuitem" className="flex items-center gap-2 p-2" key={item.command} onClick={() => { setMenu(undefined); void run(item.command, [menu.item.id]) }}>
+            <ExtensionIcon icon={menuIcon(view.module, item, view.view.id)} />{document.contributes.commands.find(command => command.id === item.command)?.title}
+          </button>)}
       <button role="menuitem" onClick={() => setMenu(undefined)}>关闭</button>
-    </div>}
+    </ContextMenu>}
   </section>
 }

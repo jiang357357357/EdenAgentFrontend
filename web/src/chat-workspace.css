@@ -16,6 +16,7 @@
   transition: background-color 120ms, color 120ms;
 }
 .activity-rail-icon > svg { width: clamp(20px, 2.5vh, 28px); height: clamp(20px, 2.5vh, 28px); }
+.activity-rail-icon > .extension-icon { --extension-icon-size: clamp(20px, 2.5vh, 28px); }
 .activity-rail-button:hover, .activity-rail-button:focus-visible { color: var(--color-text); }
 .activity-rail-button:focus-visible { outline-offset: -2px; }
 .activity-rail-button:hover .activity-rail-icon,

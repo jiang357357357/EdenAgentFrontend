@@ -220,7 +220,6 @@ export interface CoreAssistant {
   character_id?: number | null
   character?: CoreCharacter | null
   is_default: boolean
-  is_assistant_mode: boolean
   visual_costume_id?: number | null
   visual_layout?: "standee" | "memory-lobby"
   devices?: unknown[]
@@ -236,15 +235,16 @@ const browserCoreBaseUrl = (import.meta as unknown as { env?: { DEV?: boolean; V
     "http://127.0.0.1:40011")
 
 const TOKEN_KEY = "agent.auth_token"
-const USER_KEY = "agent.auth_user"
+export const AUTH_USER_STORAGE_KEY = "agent.auth_user"
+export const AUTH_PROFILE_CHANGED_EVENT = "edenagent:auth-profile-changed"
 const EXPIRES_KEY = "agent.auth_expires_at"
 const CLIENT_ID_KEY = "agent.client_id"
 const assistantDetailCache = new Map<string, CoreAssistant>()
 const assistantDetailRequests = new Map<string, Promise<CoreAssistant>>()
 const assistantListRequests = new Map<string, Promise<CoreAssistant[]>>()
 
-function assistantCacheKey(token: string, assistantId: number) {
-  return `${token}:${assistantId}`
+function assistantCacheKey(token: string, characterId: number) {
+  return `${token}:${characterId}`
 }
 
 function clearAssistantRequestCaches() {
@@ -352,14 +352,17 @@ async function invokeDesktop<T>(command: string, args?: Record<string, unknown>)
   return bridge.invoke<T>(command, args)
 }
 
-function mergeUserProfile(user: AuthUser, profile?: Partial<AuthUser> | null): AuthUser {
+export function mergeUserProfile(user: AuthUser, profile?: Partial<AuthUser> | null): AuthUser {
   if (!profile) return user
-  return {
-    ...user,
-    display_name: profile.display_name ?? user.display_name,
-    avatar_url: profile.avatar_url ?? user.avatar_url,
-    environment: profile.environment ?? user.environment,
-  }
+  const { display_name = user.display_name, avatar_url = user.avatar_url, environment = user.environment } = profile
+  return { ...user, display_name, avatar_url, environment }
+}
+
+export function preserveCachedUserProfile(token: string, user: AuthUser): AuthUser {
+  const cached = getStoredToken() === token ? getStoredUser() : null
+  if (cached?.id !== user.id) return user
+  const { display_name, avatar_url, environment } = mergeUserProfile(cached, user)
+  return { ...user, display_name, avatar_url, environment }
 }
 
 async function request<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
@@ -421,7 +424,7 @@ export function getAuthMode(): "development" | "production" {
 }
 
 export function getStoredUser() {
-  const raw = window.localStorage.getItem(USER_KEY)
+  const raw = window.localStorage.getItem(AUTH_USER_STORAGE_KEY)
   if (!raw) return null
   try {
     return JSON.parse(raw) as AuthUser
@@ -433,7 +436,7 @@ export function getStoredUser() {
 export function clearAuth(options: { preserveRuntimeOrigin?: boolean } = {}) {
   clearAssistantRequestCaches()
   window.localStorage.removeItem(TOKEN_KEY)
-  window.localStorage.removeItem(USER_KEY)
+  window.localStorage.removeItem(AUTH_USER_STORAGE_KEY)
   window.localStorage.removeItem(EXPIRES_KEY)
   window.dispatchEvent(new Event('edenagent:account-changed'))
   if (!options.preserveRuntimeOrigin) clearRuntimeOrigin()
@@ -441,14 +444,17 @@ export function clearAuth(options: { preserveRuntimeOrigin?: boolean } = {}) {
 
 export function saveAuth(payload: { token: string; user: AuthUser; expiresAt?: string }) {
   const previousToken = getStoredToken()
+  const previousUser = window.localStorage.getItem(AUTH_USER_STORAGE_KEY)
+  const user = JSON.stringify(payload.user)
   window.localStorage.setItem(TOKEN_KEY, payload.token)
-  window.localStorage.setItem(USER_KEY, JSON.stringify(payload.user))
+  window.localStorage.setItem(AUTH_USER_STORAGE_KEY, user)
   if (payload.expiresAt) {
     window.localStorage.setItem(EXPIRES_KEY, payload.expiresAt)
   } else {
     window.localStorage.removeItem(EXPIRES_KEY)
   }
   if (previousToken !== payload.token) window.dispatchEvent(new Event('edenagent:account-changed'))
+  else if (previousUser !== user) window.dispatchEvent(new Event(AUTH_PROFILE_CHANGED_EVENT))
 }
 
 export async function loginWithCore(username: string, password: string) {
@@ -510,7 +516,7 @@ export async function verifyTokenWithCore(token: string) {
       throw new Error("Token无效")
     }
     const profile = await fetchUserProfile(token).catch(() => null)
-    const user = mergeUserProfile(response.user, profile)
+    const user = mergeUserProfile(preserveCachedUserProfile(token, response.user), profile)
     if (getStoredToken() === token) {
       saveAuth({
         token,
@@ -526,7 +532,7 @@ export async function verifyTokenWithCore(token: string) {
     throw new Error("Token无效")
   }
   const profile = await fetchUserProfile(token).catch(() => null)
-  const user = mergeUserProfile(response.user, profile)
+  const user = mergeUserProfile(preserveCachedUserProfile(token, response.user), profile)
   if (getStoredToken() === token) {
     saveAuth({
       token,
@@ -565,13 +571,13 @@ export async function fetchDefaultAssistant(token: string) {
     return invokeDesktop<CoreAssistant>("core_default_assistant", { token })
   }
 
-  return request<CoreAssistant>("/api/assistants/default/", { method: "GET" }, token)
+  return request<CoreAssistant>("/api/agent/characters/default/", { method: "GET" }, token)
 }
 
 export async function fetchCurrentAssistant(token: string) {
   const assistant = isDesktopRuntime()
     ? await invokeDesktop<CoreAssistant>("core_current_assistant", { token })
-    : await request<CoreAssistant>("/api/assistants/current/", { method: "GET" }, token)
+    : await request<CoreAssistant>("/api/agent/characters/current/", { method: "GET" }, token)
   assistantDetailCache.set(assistantCacheKey(token, assistant.id), assistant)
   return assistant
 }
@@ -583,7 +589,7 @@ export async function fetchAssistants(token: string, options: { summary?: boolea
   if (existing) return existing
 
   const pending = (async () => {
-    const path = summary ? "/api/assistants/?summary=1" : "/api/assistants/"
+    const path = summary ? "/api/agent/characters/?summary=1" : "/api/agent/characters/"
     const payload = isDesktopRuntime()
       ? await invokeDesktop<CoreAssistant[] | { results?: CoreAssistant[] }>("core_list_assistants", { token, summary })
       : await request<CoreAssistant[] | { results?: CoreAssistant[] }>(path, { method: "GET" }, token)
@@ -598,8 +604,8 @@ export async function fetchAssistants(token: string, options: { summary?: boolea
   }
 }
 
-export async function fetchAssistant(token: string, assistantId: number, options: { refresh?: boolean } = {}) {
-  const requestKey = assistantCacheKey(token, assistantId)
+export async function fetchAssistant(token: string, characterId: number, options: { refresh?: boolean } = {}) {
+  const requestKey = assistantCacheKey(token, characterId)
   if (!options.refresh) {
     const cached = assistantDetailCache.get(requestKey)
     if (cached) return cached
@@ -608,8 +614,8 @@ export async function fetchAssistant(token: string, assistantId: number, options
   }
 
   const pending = isDesktopRuntime()
-    ? invokeDesktop<CoreAssistant>("core_get_assistant", { token, assistantId })
-    : request<CoreAssistant>(`/api/assistants/${assistantId}/`, { method: "GET" }, token)
+    ? invokeDesktop<CoreAssistant>("core_get_assistant", { token, characterId })
+    : request<CoreAssistant>(`/api/agent/characters/${characterId}/`, { method: "GET" }, token)
   assistantDetailRequests.set(requestKey, pending)
   try {
     const assistant = await pending
@@ -625,9 +631,9 @@ function cacheAssistantDetail(token: string, assistant: CoreAssistant) {
   return assistant
 }
 
-export async function setCurrentAssistant(token: string, assistantId: number) {
+export async function setCurrentAssistant(token: string, characterId: number) {
   const input = {
-    current_assistant: assistantId,
+    current_character: characterId,
   }
 
   if (isDesktopRuntime()) {
@@ -651,7 +657,7 @@ export async function setCurrentAssistant(token: string, assistantId: number) {
 
 export async function updateAssistantAppearance(
   token: string,
-  assistantId: number,
+  characterId: number,
   input: {
     visual_costume_id: number
     visual_layout: "standee" | "memory-lobby"
@@ -660,14 +666,14 @@ export async function updateAssistantAppearance(
   if (isDesktopRuntime()) {
     const assistant = await invokeDesktop<CoreAssistant>("core_update_assistant", {
       token,
-      assistantId,
+      characterId,
       input,
     })
     return cacheAssistantDetail(token, assistant)
   }
 
   const assistant = await request<CoreAssistant>(
-    `/api/assistants/${assistantId}/`,
+    `/api/agent/characters/${characterId}/`,
     {
       method: "PATCH",
       body: JSON.stringify(input),

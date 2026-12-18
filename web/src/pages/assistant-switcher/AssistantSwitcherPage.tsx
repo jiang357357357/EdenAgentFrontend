@@ -46,7 +46,7 @@ interface AssistantSwitcherPageProps {
   mode?: "duty" | "session"
   sessionLabel?: string
   sessionParticipantIDs?: Array<number | string>
-  onParticipantsChanged?: (assistantIds: number[]) => Promise<unknown> | void
+  onParticipantsChanged?: (characterIds: number[]) => Promise<unknown> | void
 }
 
 function cleanText(value?: unknown): string {
@@ -83,8 +83,8 @@ function truncateText(value: string, limit: number) {
   return `${value.slice(0, Math.max(1, limit - 1)).trim()}…`
 }
 
-function assistantName(assistant: CoreAssistant) {
-  return cleanText(assistant.name) || cleanText(assistant.character?.name) || "未命名助手"
+function actorName(assistant: CoreAssistant) {
+  return cleanText(assistant.name) || cleanText(assistant.character?.name) || "未命名角色"
 }
 
 function assistantSummary(assistant: CoreAssistant, compact = false) {
@@ -93,7 +93,7 @@ function assistantSummary(assistant: CoreAssistant, compact = false) {
     cleanText(character?.setting_summary) ||
     cleanText(character?.description) ||
     cleanText(character?.signature) ||
-    `${assistantName(assistant)}会以自己的方式陪你继续当前工作。`
+    `${actorName(assistant)}会以自己的方式陪你继续当前工作。`
   const firstSentence = source.split(/[。！？!?]/)[0] || source
   return truncateText(firstSentence, compact ? 18 : 62)
 }
@@ -220,7 +220,7 @@ function AssistantRow({
         <AssistantAvatar assistant={assistant} className="h-[6.2vh] w-[6.2vh]" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-[0.65vw]">
-            <span className="truncate text-[2.1vh] font-medium text-text">{assistantName(assistant)}</span>
+            <span className="truncate text-[2.1vh] font-medium text-text">{actorName(assistant)}</span>
             {badge ? (
               <span className="shrink-0 rounded-[0.35vh] bg-accent-dim px-[0.5vw] py-[0.2vh] text-[1.38vh] text-accent">
                 {badge}
@@ -234,7 +234,7 @@ function AssistantRow({
       </button>
       {onToggleParticipant ? (
         <label className="grid min-h-10 min-w-10 shrink-0 cursor-pointer place-items-center" title="参与本会话">
-          <input type="checkbox" aria-label={`${assistantName(assistant)}参与本会话`} checked={checked}
+          <input type="checkbox" aria-label={`${actorName(assistant)}参与本会话`} checked={checked}
             disabled={disabled || lastParticipant} onChange={onToggleParticipant} className="h-4 w-4 accent-accent" />
         </label>
       ) : null}
@@ -293,7 +293,7 @@ export function AssistantSwitcherPage({
         setAssistants(ordered)
         setSelectedId((current) => current ?? currentId ?? ordered[0]?.id)
       } catch (loadError) {
-        if (!cancelled) setError(getErrorMessage(loadError, "助手列表加载失败。"))
+        if (!cancelled) setError(getErrorMessage(loadError, "角色列表加载失败。"))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -323,7 +323,7 @@ export function AssistantSwitcherPage({
         }
       })
       .catch((detailError) => {
-        if (!cancelled) setError(getErrorMessage(detailError, "助手详情加载失败。"))
+        if (!cancelled) setError(getErrorMessage(detailError, "角色详情加载失败。"))
       })
     return () => {
       cancelled = true
@@ -342,7 +342,7 @@ export function AssistantSwitcherPage({
     if (!normalizedQuery) return hydratedAssistants
     return hydratedAssistants.filter((assistant) =>
       [
-        assistantName(assistant),
+        actorName(assistant),
         assistant.character?.name,
         assistantSignature(assistant),
         assistantSummary(assistant),
@@ -357,19 +357,19 @@ export function AssistantSwitcherPage({
     hydratedAssistants.find((assistant) => assistant.id === currentAssistant?.id) ??
     hydratedAssistants.find((assistant) => assistant.is_default) ??
     hydratedAssistants[0]
-  const sessionAssistantId = Number(sessionParticipantIDs[0])
-  const currentAssistantId = mode === "session" && Number.isFinite(sessionAssistantId)
-    ? sessionAssistantId
+  const sessionCharacterId = Number(sessionParticipantIDs[0])
+  const currentCharacterId = mode === "session" && Number.isFinite(sessionCharacterId)
+    ? sessionCharacterId
     : currentAssistant?.id ?? hydratedAssistants.find((assistant) => assistant.is_default)?.id
-  const selectedIsCurrent = Boolean(selectedAssistant && currentAssistantId === selectedAssistant.id)
+  const selectedIsCurrent = Boolean(selectedAssistant && currentCharacterId === selectedAssistant.id)
   const roster = mode === "duty"
-  const dutyId = dutyDraft ?? currentAssistantId
+  const dutyId = dutyDraft ?? currentCharacterId
   const dutyAssistant = hydratedAssistants.find((assistant) => assistant.id === dutyId)
-  const dutyChanged = dutyAssistant !== undefined && dutyId !== currentAssistantId
+  const dutyChanged = dutyAssistant !== undefined && dutyId !== currentCharacterId
   const previewingDuty = roster && dutyAssistant !== undefined && selectedAssistant?.id === dutyId
   const availableParticipants = sessionParticipantIDs.map(Number)
     .filter((id) => hydratedAssistants.some((assistant) => assistant.id === id))
-  const baselineParticipants = availableParticipants.length ? availableParticipants : currentAssistantId === undefined ? [] : [currentAssistantId]
+  const baselineParticipants = availableParticipants.length ? availableParticipants : currentCharacterId === undefined ? [] : [currentCharacterId]
   const selectedIds = participantDraft ? [
     ...baselineParticipants.filter((id) => participantDraft.includes(id)),
     ...participantDraft.filter((id) => !baselineParticipants.includes(id)),
@@ -548,9 +548,9 @@ export function AssistantSwitcherPage({
     setError(undefined)
     try {
       await onParticipantsChanged([selectedAssistant.id])
-      setNotice(`已将本会话切换到${assistantName(selectedAssistant)}，聊天历史保持不变。`)
+      setNotice(`已将本会话切换到${actorName(selectedAssistant)}，聊天历史保持不变。`)
     } catch (switchError) {
-      setError(getErrorMessage(switchError, "切换本会话助手失败。"))
+      setError(getErrorMessage(switchError, "切换本会话角色失败。"))
     } finally {
       setSwitchingId(undefined)
     }
@@ -581,7 +581,7 @@ export function AssistantSwitcherPage({
               <ArrowLeft className="h-[2.65vh] w-[2.65vh]" strokeWidth={1.8} />
             </button>
             <h1 className="font-serif text-[3.05vh] font-medium tracking-[-0.02em]">
-              {roster ? "值日生" : "切换助手"}
+              {roster ? "值日生" : "切换角色"}
             </h1>
           </div>
           <label className="mt-[2.2vh] flex h-[4.9vh] items-center gap-[0.7vw] rounded-[0.7vh] border border-border bg-card/75 px-[1vw] text-text-muted transition-colors focus-within:border-accent/60 focus-within:bg-card focus-within:ring-2 focus-within:ring-accent/10">
@@ -589,9 +589,9 @@ export function AssistantSwitcherPage({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索助手名称或描述"
+              placeholder="搜索角色名称或描述"
               className="min-w-0 flex-1 bg-transparent text-[1.48vh] text-text outline-none placeholder:text-text-muted"
-              aria-label="搜索助手"
+              aria-label="搜索角色"
             />
           </label>
         </div>
@@ -600,16 +600,16 @@ export function AssistantSwitcherPage({
           {loading ? (
             <div data-page-loading="" className="flex h-[28vh] items-center justify-center gap-[0.8vw] text-[1.5vh] text-text-muted">
               <LoaderCircle className="h-[2.2vh] w-[2.2vh] animate-spin text-accent" />
-              正在读取助手名册…
+              正在读取角色名册…
             </div>
           ) : filteredAssistants.length === 0 ? (
             <div className="px-[1vw] py-[5vh] text-center text-[1.5vh] leading-relaxed text-text-muted">
-              没有找到匹配的助手
+              没有找到匹配的角色
             </div>
           ) : (
             <section aria-labelledby="all-assistants-title">
               <div className="flex items-center justify-between px-[0.8vw] pb-[0.8vh] text-[1.72vh] font-medium text-text-muted">
-                <h2 id="all-assistants-title" className="shrink-0">全部助手</h2>
+                <h2 id="all-assistants-title" className="shrink-0">全部角色</h2>
                 {roster && onParticipantsChanged && <span className="ml-2 truncate pr-1" title={sessionLabel}>参与「{sessionLabel || "当前会话"}」</span>}
               </div>
               <div className="overflow-hidden rounded-[0.55vh]">
@@ -618,7 +618,7 @@ export function AssistantSwitcherPage({
                     key={`all-${assistant.id}`}
                     assistant={assistant}
                     selected={assistant.id === selectedAssistant?.id}
-                    badge={assistant.id === currentAssistantId ? roster ? "值日生" : "本会话助手"
+                    badge={assistant.id === currentCharacterId ? roster ? "值日生" : "本会话角色"
                       : roster && assistant.id === dutyId ? "待设值日生" : undefined}
                     checked={selectedIds.includes(assistant.id)}
                     lastParticipant={selectedIds.length === 1 && selectedIds[0] === assistant.id}
@@ -645,7 +645,7 @@ export function AssistantSwitcherPage({
           {roster && selectedAssistant ? (
             <button type="button" disabled={previewingDuty || switchingId !== undefined}
               onClick={() => {
-                setDutyDraft(selectedAssistant.id === currentAssistantId ? undefined : selectedAssistant.id)
+                setDutyDraft(selectedAssistant.id === currentCharacterId ? undefined : selectedAssistant.id)
                 setAppearanceDirty(false)
                 setNotice(undefined)
               }}
@@ -679,9 +679,9 @@ export function AssistantSwitcherPage({
                   正在准备…
                 </>
               ) : selectedIsCurrent ? (
-                "本会话助手"
+                "本会话角色"
               ) : (
-                `切换本会话 · ${assistantName(selectedAssistant)}`
+                `切换本会话 · ${actorName(selectedAssistant)}`
               )}
             </button>
           ) : null}
@@ -690,7 +690,7 @@ export function AssistantSwitcherPage({
           <div className="relative h-full">
             <section className="relative z-10 w-[560px] max-w-[48vw] pb-[5vh] pl-[4vw] pt-[13.2vh]">
               <h2 className="font-serif text-[4.8vh] font-semibold leading-none tracking-[-0.025em] text-text">
-                {assistantName(selectedAssistant)}
+                {actorName(selectedAssistant)}
               </h2>
               <p
                 className="mt-[2vh] max-w-[46vw] truncate text-[2.15vh] leading-[1.7] text-text"
@@ -851,7 +851,7 @@ export function AssistantSwitcherPage({
                   >
                     <CharacterVisualRenderer
                       character={preview.character}
-                      displayName={assistantName(preview.assistant)}
+                      displayName={actorName(preview.assistant)}
                       preferredSpineLayout={preview.layout}
                       preferredCostumeId={preview.costumeKey}
                       strictSpineSelection
@@ -882,7 +882,7 @@ export function AssistantSwitcherPage({
         ) : (
           <div data-page-loading={loading ? "" : undefined} className="flex h-full flex-col items-center justify-center gap-[1.5vh] text-text-muted">
             {loading ? <LoaderCircle className="h-[3.4vh] w-[3.4vh] animate-spin text-accent" /> : <Bot className="h-[4.5vh] w-[4.5vh]" />}
-            <p className="text-[1.7vh]">{loading ? "正在读取助手名册…" : error || "还没有可用的助手"}</p>
+            <p className="text-[1.7vh]">{loading ? "正在读取角色名册…" : error || "还没有可用的角色"}</p>
           </div>
         )}
       </main>

@@ -17,6 +17,7 @@ import { questionAnswers } from '../../../lib/question-tool-state'
 
 interface ToolCardProps {
   tool: ToolCall
+  readOnly?: boolean
   messageID?: string
   turnID?: string
   subagentThreads?: SubagentThread[]
@@ -77,6 +78,7 @@ function workspaceDiffDetails(tool: ToolCall): WorkspaceDiffDetails | undefined 
 
 function ToolCardView({
   tool,
+  readOnly = false,
   messageID,
   turnID,
   subagentThreads = [],
@@ -87,12 +89,12 @@ function ToolCardView({
 }: ToolCardProps) {
   const [expanded, setExpanded] = useState(false)
   const questionScope = useToolQuestions(tool.id, messageID, turnID)
-  const waiting = questionScope.requests.length > 0
+  const waiting = !readOnly && questionScope.requests.length > 0
   const answers = questionAnswers(tool)
   const label = waiting ? '等待回答' : answers.length ? '已回答' : statusLabel(tool.status)
   const command = toolCommandDisplay(tool)
   const workspaceDiff = workspaceDiffDetails(tool)
-  const preview = questionScope.requests[0]?.questions[0]?.question ?? answers[0]?.question ?? toolInputPreview(tool.input)
+  const preview = (waiting ? questionScope.requests[0]?.questions[0]?.question : undefined) ?? answers[0]?.question ?? toolInputPreview(tool.input)
   const linkedSubagents = subagentsForTool(tool, subagentThreads)
   const linkedBatchIDs = new Set(
     linkedSubagents
@@ -147,7 +149,7 @@ function ToolCardView({
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <div className="grid min-w-0 gap-[1vh] border-t border-border bg-accent-dim px-[1.2vh] py-[1.1vh]">
+            <div data-workbench-text-scope="" className="grid min-w-0 gap-[1vh] border-t border-border bg-accent-dim px-[1.2vh] py-[1.1vh]">
               <div className="chat-tool-label flex flex-wrap gap-x-[1.2vh] text-text-muted">
                 <span>状态：{label}</span>
                 {command?.exit_code !== undefined && command.exit_code !== null ? <span>退出码：{command.exit_code}</span> : null}
@@ -202,7 +204,7 @@ function ToolCardView({
               {tool.output && !command && !workspaceDiff ? (
                 <ToolOutput output={tool.output} />
               ) : null}
-              {tool.error ? (
+              {tool.error && !command?.timeoutMs ? (
                 <NoticeCard tone={tool.status === "aborted" ? "warning" : "error"} title={tool.status === "aborted" ? "工具已中止" : "工具执行失败"}>
                   <ToolOutput output={tool.error} />
                 </NoticeCard>
@@ -211,14 +213,14 @@ function ToolCardView({
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <ToolQuestionRequests {...questionScope} />
+      {!readOnly && <ToolQuestionRequests {...questionScope} />}
       {!waiting && answers.length > 0 && <section aria-label="已提交的回答" className="grid gap-3 border-t border-border px-4 py-3">
         {answers.map((item, index) => <div key={index} className="min-w-0 text-sm">
           <p className="break-words text-text-muted">{item.question}</p>
           <p className="mt-1 whitespace-pre-wrap break-words text-text"><span className="text-text-muted">你的回答：</span>{item.answers.join('、')}</p>
         </div>)}
       </section>}
-      <PluginUiSlot slot="tool_card" tool={tool} />
+      {!readOnly && <PluginUiSlot slot="tool_card" tool={tool} />}
       {linkedSubagents.length ? (
         <SubagentActivityCard
           threads={linkedSubagents}

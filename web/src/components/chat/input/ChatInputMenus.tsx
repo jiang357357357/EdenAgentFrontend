@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from "react"
+import { usePopupDismiss } from "../../feedback/use-popup-dismiss"
+import { navigateMenu } from "../../feedback/menu-navigation"
 import { ModelSelectionMenu } from "./ModelSelectionMenu"
 import { ShieldAlert } from "lucide-react"
 
@@ -14,6 +17,7 @@ export const permissionOptions: Array<{ mode: PermissionMode; label: string; des
 ]
 
 interface ChatInputMenusProps {
+  onClose?(): void
   sessionId?: string
   hideComposerFooter: boolean
   modelConfig: RuntimeModelConfig | null
@@ -30,6 +34,7 @@ interface ChatInputMenusProps {
 }
 
 export function ChatInputMenus({
+  onClose,
   sessionId,
   hideComposerFooter,
   modelConfig,
@@ -44,15 +49,22 @@ export function ChatInputMenus({
   permissionMode,
   permissionSubmitting,
 }: ChatInputMenusProps) {
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (permissionMenuOpen || modelMenuOpen) panel.current?.focus({ preventScroll: true })
+  }, [permissionMenuOpen, modelMenuOpen])
+  const trigger = permissionMenuOpen ? "permission" : "model"
+  usePopupDismiss(panel, () => panel.current?.parentElement?.querySelector<HTMLElement>(`[data-composer-trigger="${trigger}"]`) ?? null,
+    () => onClose?.(), Boolean(onClose && (permissionMenuOpen || modelMenuOpen)))
   return (
     <>
       {permissionMenuOpen && (
         <div
-          role="menu"
+          role="menu" tabIndex={-1} ref={panel} aria-label="权限模式" onKeyDown={navigateMenu}
           className={cn(
-            "absolute z-30 w-[17.5rem] overflow-y-auto rounded-lg border shadow-lg backdrop-blur-md",
-            hideComposerFooter ? "bottom-[2.2vh] left-[2.2vh] max-h-[calc(100%-4.4vh)]" : "bottom-[7.3vh] left-[7.6vh] max-h-[65vh]",
-            overlay ? "border-highlight/12 bg-overlay/88 text-text" : "border-border bg-card text-text",
+            "eden-menu surface-scrollbars absolute outline-none z-30 w-[17.5rem] overflow-y-auto",
+            hideComposerFooter ? "bottom-[2.2vh] left-[2.2vh] max-w-[calc(100%-4.4vh)] max-h-[calc(100%-4.4vh)]" : "bottom-[7.3vh] left-[min(7.6vh,10%)] max-h-[65vh] max-w-[89%]",
+            overlay && "eden-menu-overlay",
           )}
         >
           {permissionOptions.map((option) => {
@@ -88,13 +100,13 @@ export function ChatInputMenus({
 
       {modelMenuOpen && (
         <div
-          role="menu"
+          role="menu" tabIndex={-1} ref={panel} aria-label="模型选择" onKeyDown={navigateMenu}
           className={cn(
-            "absolute z-30 w-[20rem] overflow-y-auto rounded-lg border shadow-lg backdrop-blur-md",
+            "eden-menu surface-scrollbars absolute outline-none z-30 w-[20rem] overflow-y-auto",
             hideComposerFooter
               ? "bottom-[2.2vh] right-[2.2vh] max-h-[calc(100%-4.4vh)] max-w-[calc(100%-4.4vh)]"
-              : "bottom-[7.3vh] right-[8.3vh] max-h-[38vh] max-w-[calc(100%-9rem)]",
-            overlay ? "border-highlight/12 bg-overlay/88 text-text" : "border-border bg-card text-text",
+              : "bottom-[7.3vh] right-[min(8.3vh,10%)] max-h-[38vh] max-w-[89%]",
+            overlay && "eden-menu-overlay",
           )}
         >
           {modelError && <div className={cn("px-3 py-2 text-xs", overlay ? "text-danger" : "text-danger")}>{modelError}</div>}

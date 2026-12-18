@@ -13,7 +13,7 @@ class Socket extends EventTarget {
   send(raw) {
     const request = JSON.parse(raw); this.requests.push(request)
     const result = request.method === 'initialize'
-      ? { protocolVersion: 2, serverName: 'fixture', serverVersion: '2', agentCoreVersion: 'fixture', runtimeOrigin: request.params.runtimeOrigin, capabilities: [] }
+      ? { protocolVersion: 3, serverName: 'fixture', serverVersion: '2', agentCoreVersion: 'fixture', runtimeOrigin: request.params.runtimeOrigin, capabilities: [] }
       : request.method === 'ping' ? { pong: true } : { items: [], hasMore: false, nextCursor: null }
     queueMicrotask(() => this.receive({ id: request.id, result }))
   }

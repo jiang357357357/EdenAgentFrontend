@@ -20,10 +20,10 @@ test("sticker events project identically in live delivery and reopened history, 
   t.after(() => vite.close())
   const { apiMessage, projectSessionEvent } = await vite.ssrLoadModule('/src/lib/rpc-transport.ts')
   const event = { id: 'sticker-event', sessionId: 'session', turnId: 'turn', seq: '1', createdAt: 1000,
-    eventType: 'character.sticker.sent', payload: { actor: { assistantID: 2 },
+    eventType: 'character.sticker.sent', payload: { actor: { actorId: 2 },
       part: { stickerId: 7, characterId: 9, name: '表情', url: 'https://fixture.invalid/sticker.gif' } } }
   const history = apiMessage(event), updates = projectSessionEvent(event, 'transient-shell')
-  assert.equal(history.info.id, event.id); assert.equal(history.info.speaker.assistantID, 2)
+  assert.equal(history.info.id, event.id); assert.equal(history.info.speaker.actorId, 2)
   assert.deepEqual(updates[0].properties.info, history.info)
   assert.deepEqual(updates[1].properties.part, history.parts[0])
   assert.equal(history.parts[0].messageID, event.id)

@@ -301,7 +301,7 @@ test('first session connections and ordinary sends never claim recovery or refre
   const f = fixture(), { host } = f, reads = [], sends = []
   try {
     await host.settle(); await f.open()
-    f.rpc.readSessionRaw = async id => { reads.push(id); return { ...session(id), participants: [{ assistantID: 42 }] } }
+    f.rpc.readSessionRaw = async id => { reads.push(id); return { ...session(id), participants: [{ actorId: 42 }] } }
     f.rpc.sendPromptAsync = async (id, text) => { sends.push([id, text]); return { turnId: 'fixture-turn' } }
     const channel = status => f.channelListeners.at(-1)(status)
     channel({ sessionId: 'A', connected: true }); await host.settle()
@@ -337,11 +337,11 @@ test('first send on an empty chosen-folder session binds its assistant and waits
     await host.settle()
     assert.deepEqual(calls, [['participants-and-model', 'A', [42]]])
     host.value.selectSession('B'); await host.settle()
-    binding.resolve({ ...session('A'), participants: [{ assistantID: 42 }], directory: 'E:/chosen-A' })
+    binding.resolve({ ...session('A'), participants: [{ actorId: 42 }], directory: 'E:/chosen-A' })
     await sending; await host.settle()
     assert.deepEqual(calls, [['participants-and-model', 'A', [42]], ['send', 'A', 'first message']])
     assert.equal(host.value.activeSessionId, 'B')
-    assert.deepEqual(host.value.sessions.find(item => item.id === 'A').participants, [{ assistantID: 42 }])
+    assert.deepEqual(host.value.sessions.find(item => item.id === 'A').participants, [{ actorId: 42 }])
     // No new session or workspace switch is issued: the existing server-side
     // directory binding remains on A while only its participants are updated.
   } finally { host.dispose() }
@@ -349,15 +349,15 @@ test('first send on an empty chosen-folder session binds its assistant and waits
 
 test('an empty Mon session without a selected assistant rejects send instead of borrowing a sibling participant', async () => {
   const f = fixture(), { host } = f, calls = []
-  f.rpc.listSessionsRaw = async () => [{ ...session('A'), participants: [] }, { ...session('B'), participants: [{ assistantID: 99 }] }]
+  f.rpc.listSessionsRaw = async () => [{ ...session('A'), participants: [] }, { ...session('B'), participants: [{ actorId: 99 }] }]
   f.rpc.updateSessionParticipants = async (...args) => { calls.push(args) }
   f.rpc.sendPromptAsync = async (...args) => { calls.push(args) }
   try {
     await host.settle(); await f.open()
-    await assert.rejects(host.value.sendMessage('no implicit assistant', []), /请先为此会话选择助手/)
+    await assert.rejects(host.value.sendMessage('no implicit assistant', []), /请先为此会话选择角色/)
     await host.settle()
     assert.deepEqual(calls, [])
-    assert.match(host.value.runtimeError, /请先为此会话选择助手/)
+    assert.match(host.value.runtimeError, /请先为此会话选择角色/)
   } finally { host.dispose() }
 })
 
@@ -365,7 +365,7 @@ test('existing Mon participants and a valid empty Local session are never overwr
   for (const realm of ['mon', 'local']) {
     const f = fixture(), { host } = f, calls = []
     f.realm = realm; host.options = { defaultParticipantID: 42 }
-    f.rpc.readSessionRaw = async id => ({ ...session(id), participants: realm === 'mon' ? [{ assistantID: 77 }] : [] })
+    f.rpc.readSessionRaw = async id => ({ ...session(id), participants: realm === 'mon' ? [{ actorId: 77 }] : [] })
     f.rpc.updateSessionParticipants = async (...args) => { calls.push(['replace', ...args]) }
     f.rpc.sendPromptAsync = async (id, content) => { calls.push(['send', id, content]); return { turnId: 'turn-A' } }
     try {
@@ -388,7 +388,7 @@ test('identity changes while reading an empty session or binding its model preve
       const rejected = assert.rejects(host.value.sendMessage('old identity', []), /账号或世界已切换/)
       await host.settle()
       f.origin++; f.realm = 'local' // account/world revision invalidates immediately, before a React render
-      pending.resolve({ ...session('A'), participants: [{ assistantID: 42 }], title: 'STALE_MODEL_RESULT' })
+      pending.resolve({ ...session('A'), participants: [{ actorId: 42 }], title: 'STALE_MODEL_RESULT' })
       await rejected; await host.settle()
       assert.deepEqual(calls, stage === 'read' ? [] : [['bind', 'A', [42]]])
       assert.ok(!JSON.stringify(host.value.sessions).includes('STALE_MODEL_RESULT'))
@@ -401,7 +401,7 @@ test('a pending first-send model binding rejects only a duplicate send to that s
   host.options = { defaultParticipantID: 42 }
   try {
     await host.settle(); await f.open()
-    f.rpc.readSessionRaw = async id => ({ ...session(id), participants: id === 'A' ? [] : [{ assistantID: 77 }] })
+    f.rpc.readSessionRaw = async id => ({ ...session(id), participants: id === 'A' ? [] : [{ actorId: 77 }] })
     f.rpc.updateSessionParticipants = (id, ids) => { calls.push(['bind', id, ids]); return binding.promise }
     f.rpc.sendPromptAsync = async (id, content) => { calls.push(['send', id, content]); return { turnId: `turn-${id}` } }
     const first = host.value.sendMessage('first A', [])
@@ -410,7 +410,7 @@ test('a pending first-send model binding rejects only a duplicate send to that s
     host.value.selectSession('B'); await host.settle()
     await host.value.sendMessage('independent B', [])
     assert.deepEqual(calls, [['bind', 'A', [42]], ['send', 'B', 'independent B']])
-    binding.resolve({ ...session('A'), participants: [{ assistantID: 42 }] }); await first
+    binding.resolve({ ...session('A'), participants: [{ actorId: 42 }] }); await first
     assert.deepEqual(calls.at(-1), ['send', 'A', 'first A'])
   } finally { host.dispose() }
 })

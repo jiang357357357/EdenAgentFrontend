@@ -18,7 +18,7 @@ class Socket extends EventTarget {
  constructor(){super();sockets.push(this);queueMicrotask(()=>this.dispatchEvent(new Event('open')))}
  send(raw){
   const request=JSON.parse(raw);this.requests.push(request)
-  if(request.method==='initialize')this.reply(request,{protocolVersion:2,serverName:'fixture',serverVersion:'2',agentCoreVersion:'pi',runtimeOrigin:'mon',capabilities:[]})
+  if(request.method==='initialize')this.reply(request,{protocolVersion:3,serverName:'fixture',serverVersion:'2',agentCoreVersion:'pi',runtimeOrigin:'mon',capabilities:[]})
   else if(request.method==='ping')this.reply(request,{pong:true})
  }
  reply(request,result){queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({jsonrpc:'2.0',id:request.id,result,error:null})})))}

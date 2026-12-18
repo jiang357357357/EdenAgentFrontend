@@ -1,15 +1,17 @@
-import { Mic, MicOff, Minus, PhoneOff, X } from 'lucide-react'
+import { Captions, ChevronDown, Mic, MicOff, Phone } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { CoreAssistant } from '../../../lib/auth'
 import type { RealtimeSTTStatus } from '../../../lib/realtime-stt'
 import type { VoiceCallPhase } from './hooks/useRealtimeVoiceInput'
+import type { useVoiceCallView } from './hooks/useVoiceCallView'
 import type { VoiceCallCaption } from './voice-call-captions'
-import { VoiceCallPortrait } from './VoiceCallPortrait'
+import { VoiceCallPortrait, VoiceCallScene } from './VoiceCallPortrait'
 import './voice-conversation.css'
 
 interface VoiceConversationPanelProps {
-  assistantName: string
-  assistant?: CoreAssistant | null | undefined
+  actorName: string
+  assistant?: CoreAssistant | null
+  view: Pick<ReturnType<typeof useVoiceCallView>, 'scene' | 'sceneKey' | 'onFailure' | 'captions' | 'toggleCaptions'>
   callPhase: VoiceCallPhase
   elapsedLabel: string
   error: string
@@ -21,91 +23,107 @@ interface VoiceConversationPanelProps {
   onMinimize(): void
   onMute(): void
   onUnmute(): void
+  onRedial(): void
+  redialUnavailable?: string
+  ended?: boolean
   muted: boolean
   status: RealtimeSTTStatus
   waiting: boolean
 }
 
-const waveShape = Array.from({ length: 66 }, (_, index) => {
-  const envelope = Math.sin(index / 65 * Math.PI) ** 1.7
-  return envelope * (.13 + .77 * Math.sin(index * .175) ** 2) * (.8 + .2 * Math.cos(index * .82) ** 2)
-})
+const waveform = [5, 11, 18, 9, 15, 23, 13, 7, 17, 11, 5].map((height, i) =>
+  <i key={i} style={{ height, animationDelay: `-${i * 147}ms`, animationDuration: `${290 + i % 4 * 114}ms` }} />)
 
-function CallWaveform({ level, speaking }: { level: number; speaking: boolean }) {
-  const amplitude = Math.max(0, Math.min(1, speaking ? .76 : level))
-  return <div className="voice-call-waveform" aria-hidden="true" data-speaking={speaking}>
-    <div className="voice-call-wave-track" style={{ '--voice-call-level': amplitude } as CSSProperties}>
-      {waveShape.map((height, index) => <i key={index} style={{ '--bar-height': height, '--bar-index': index } as CSSProperties} />)}
-    </div>
-  </div>
+function callActivity({ error, ended, callPhase, muted, status, waiting, outputActive, replyPlaying }: VoiceConversationPanelProps) {
+  if (ended) return '通话结束'
+  if (error) return callPhase === 'unanswered' ? '未接通' : '通话中断'
+  if (callPhase === 'dialing') return '等待接听'
+  if (callPhase === 'opening' || replyPlaying) return '正在说话'
+  if (status === 'transcribing') return '正在转写'
+  if (waiting || outputActive) return '等待回复'
+  if (muted) return '麦克风已静音'
+  return status === 'recording' ? '正在聆听' : '连接语音识别'
 }
 
-export function VoiceConversationPanel({ assistantName, assistant, callPhase, elapsedLabel, error, outputActive, replyPlaying,
-  captions, level, onHangUp, onMinimize, onMute, onUnmute, muted, status, waiting }: VoiceConversationPanelProps) {
+function CallActions({ call }: { call: VoiceConversationPanelProps }) {
+  const { view } = call
+  const dialing = call.callPhase === 'dialing'
+  const finished = Boolean(call.ended || call.error)
+  return <footer className="voice-call-actions" aria-label="通话控制">
+    {!finished && <button type="button" onClick={call.muted ? call.onUnmute : call.onMute} aria-pressed={call.muted}
+      disabled={dialing || call.callPhase === 'opening' || call.status === 'transcribing'}>
+      <span>{call.muted ? <MicOff /> : <Mic />}</span>{call.muted ? '取消静音' : '静音'}
+    </button>}
+    {finished ? <button type="button" key="redial" className="voice-call-redial" onClick={call.onRedial}
+      disabled={Boolean(call.redialUnavailable)} title={call.redialUnavailable}>
+      <span><Phone /></span>重新拨打
+    </button> : <button type="button" key="hangup" className="voice-call-hangup" onClick={call.onHangUp}>
+      <span><Phone /></span>{dialing ? '取消' : '挂断'}
+    </button>}
+    {!finished && <button type="button" className="voice-call-cc" aria-pressed={view.captions}
+      title={view.captions ? '关闭字幕' : '开启字幕'} onClick={view.toggleCaptions} disabled={dialing}>
+      <span><Captions /></span>字幕
+    </button>}
+  </footer>
+}
+
+export function VoiceConversationPanel(call: VoiceConversationPanelProps) {
+  const { actorName, assistant, captions, callPhase, status, error, elapsedLabel, muted, level, ended } = call
   const dialog = useRef<HTMLDialogElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const nameId = useId()
+  const { view } = call
+  const dialing = callPhase === 'dialing', finished = Boolean(error || ended)
+  const speaking = !finished && (callPhase === 'opening' || call.replyPlaying)
+  const micLive = !finished && !muted && !speaking && status === 'recording'
+  const current = view.captions && !dialing && !finished ? captions.current : undefined
+  const state = ended ? 'ended' : error ? 'failed' : dialing ? 'dialing' : 'connected'
+  const activity = callActivity(call)
+  const back = finished ? '返回会话' : '收起通话'
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
     return () => element?.close()
   }, [])
+  useLayoutEffect(() => {
+    const box = scroll.current
+    if (box) box.scrollTop = current?.id === 'microphone' ? box.scrollHeight : 0
+  }, [current?.id, current?.text, view.sceneKey, Boolean(view.scene), error])
 
-  const dialing = callPhase === 'dialing', opening = callPhase === 'opening'
-  const speaking = opening || replyPlaying
-  const micLive = !muted && status === 'recording'
-  const state = error ? 'failed' : dialing ? 'dialing' : 'connected'
-  const statusText = error ? (callPhase === 'unanswered' ? '未接通' : '通话中断') : dialing ? '等待接听' : '已接通'
-  const activity = speaking ? '正在说话' : muted ? '麦克风已静音' : status === 'transcribing' ? '正在转写'
-    : waiting || outputActive ? '等待回复' : micLive ? '正在聆听' : '连接语音识别'
-
-  return (
-    <dialog ref={dialog} className="voice-call-dialog" aria-labelledby={nameId} data-state={state}
-      onCancel={event => { event.preventDefault(); if (error) onHangUp(); else onMinimize() }}>
-      <header className="voice-call-header">
+  return <dialog ref={dialog} className="voice-call-dialog desktop-no-drag" aria-labelledby={nameId}
+    data-view={view.scene ? 'memory-lobby' : 'portrait'} data-state={state} data-speaking={speaking}
+    style={{ '--call-level': micLive ? Math.max(0, Math.min(1, level)) : 0 } as CSSProperties}
+    onCancel={event => { event.preventDefault(); call.onMinimize() }}>
+    {view.scene ? <VoiceCallScene key={view.sceneKey} asset={view.scene} onFailure={view.onFailure} />
+      : <VoiceCallPortrait assistant={assistant} name={actorName} />}
+    <header className="voice-call-header">
+      <button type="button" className="voice-call-minimize" title={back} aria-label={back} onClick={call.onMinimize}>
+        <ChevronDown size={23} />
+      </button>
+      <div className="voice-call-person">
+        <h2 id={nameId} title={actorName}>{actorName}</h2>
         <div className="voice-call-status">
-          <span role="status"><i aria-hidden="true" />{statusText}</span>
-          {state === 'connected' && <time className="voice-call-time">{elapsedLabel}</time>}
+          {!error && <><i aria-hidden="true" />{dialing ? '正在呼叫' : <time aria-label={ended ? '通话时长' : '已接通'}>{elapsedLabel}</time>}</>}
+          {muted && !finished && <span><MicOff size={14} />已静音</span>}
         </div>
-        {!error && <button type="button" className="voice-call-minimize" title="收起通话" aria-label="收起通话" onClick={onMinimize}>
-          <Minus size={17} /> 收起
-        </button>}
-      </header>
-      <div className="voice-call-body">
-        <section className="voice-call-participant">
-          <div className="voice-call-portrait" aria-hidden="true" data-speaking={speaking}
-            style={{ '--voice-call-level': micLive ? Math.max(0, Math.min(level, 1)) : 0 } as CSSProperties}>
-            <VoiceCallPortrait assistant={assistant} name={assistantName} />
-          </div>
-          <h2 id={nameId}>{assistantName}</h2>
-        </section>
-        <section className="voice-call-dialogue" aria-label="通话字幕">
-          <div className="voice-call-stage">
-            <div className="voice-call-lines">
-              {error ? <p className="voice-call-error" role="alert">{error}</p> : (
-                <>
-                  {captions.history.length > 0 && <ol className="voice-call-history" aria-label="最近字幕">
-                    {captions.history.map(line => <li key={line.id}><b>{line.speaker}</b><span>{line.text}</span></li>)}
-                  </ol>}
-                  {captions.current && <div className="voice-call-caption" key={captions.current.id}>
-                    <span className="voice-call-speaker">{captions.current.speaker}</span>
-                    <p>{captions.current.text}</p>
-                  </div>}
-                  {state === 'connected' && <p className="voice-call-activity" role="status">{activity}</p>}
-                </>
-              )}
-            </div>
-          </div>
-          <CallWaveform level={micLive ? level : 0} speaking={speaking && !error} />
-        </section>
       </div>
-      <footer className="voice-call-actions">
-        {!error && <button type="button" onClick={muted ? onUnmute : onMute} aria-pressed={muted} disabled={dialing || opening || status === 'transcribing'}>
-          {muted ? <MicOff size={19} /> : <Mic size={19} />}<span>{muted ? '取消静音' : '静音'}</span>
-        </button>}
-        <button type="button" className="voice-call-hangup" onClick={onHangUp}>
-          {error ? <X size={19} /> : <PhoneOff size={19} />}<span>{error ? '关闭' : '挂断'}</span>
-        </button>
-      </footer>
-    </dialog>
-  )
+    </header>
+    <section className="voice-call-dialogue" aria-label="通话字幕">
+      <div className="voice-call-stage" ref={scroll}>
+        {!view.scene && current && captions.history.length > 0 && <ol aria-label="最近字幕">
+          {captions.history.map(line => <li key={line.id}><b>{line.speaker}</b><span>{line.text}</span></li>)}
+        </ol>}
+        <div className="voice-call-activity" role="status">
+          {!finished && <span className="voice-call-wave" aria-hidden="true" data-mode={speaking ? 'speaker' : micLive ? 'mic' : 'idle'}>{waveform}</span>}
+          {activity}
+        </div>
+        {error && <p role="alert" className="voice-call-error">{error}</p>}
+        {finished && call.redialUnavailable && <p>{call.redialUnavailable}</p>}
+        {current && <p className="voice-call-caption" key={current.id} aria-live="polite">
+          {current.speaker !== actorName && <b>{current.speaker}　</b>}{current.text}
+        </p>}
+      </div>
+    </section>
+    <CallActions call={call} />
+  </dialog>
 }

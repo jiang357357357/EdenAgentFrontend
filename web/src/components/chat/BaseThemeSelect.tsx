@@ -33,8 +33,10 @@ function useMenuPosition(open: boolean, trigger: RefObject<HTMLButtonElement | n
       const target = event.target as Node
       if (!trigger.current?.contains(target) && !menu.current?.contains(target)) close()
     }
+    // The parent toolbar is already in the browser top layer.
+    const list = menu.current
+    list?.showPopover()
     place()
-    menu.current?.focus({ preventScroll: true })
     window.addEventListener('pointerdown', outside)
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
@@ -48,15 +50,20 @@ function useMenuPosition(open: boolean, trigger: RefObject<HTMLButtonElement | n
 }
 
 function ThemeMenu({ id, value, active, position, menu, onActive, onSelect, onKeyDown }: MenuProps) {
+  const visible = position !== null
+  // The list is hidden until placement is committed. Focusing it earlier sends Escape to the parent.
+  useLayoutEffect(() => {
+    if (visible) menu.current?.focus({ preventScroll: true })
+  }, [menu, visible])
   useEffect(() => {
     document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [id, active, position?.maxHeight])
-  return <ul ref={menu} id={id} role="listbox" aria-labelledby={`${id}-label`} tabIndex={-1}
+  return <ul popover="manual" ref={menu} id={id} role="listbox" aria-labelledby={`${id}-label`} tabIndex={-1}
     aria-activedescendant={`${id}-${active}`} onKeyDown={onKeyDown}
     // The appearance panel must keep treating its portalled theme options as inside the panel.
     onPointerDown={event => event.stopPropagation()}
     style={{ ...position, visibility: position ? 'visible' : 'hidden' }}
-    className="fixed z-[100] overflow-y-auto rounded-lg border border-border bg-card py-1 text-sm text-text shadow-xl outline-none">
+    className="eden-menu fixed inset-auto z-[100] m-0 overflow-y-auto text-sm outline-none">
     {themes.map(([theme, label], index) => <li key={theme} id={`${id}-${index}`} role="option"
       aria-selected={value === theme} onPointerMove={() => onActive(index)} onClick={() => onSelect(index)}
       className={`flex min-h-10 cursor-pointer items-center gap-3 px-3 py-2 ${active === index ? 'bg-accent-dim' : 'hover:bg-surface-hover'}`}>

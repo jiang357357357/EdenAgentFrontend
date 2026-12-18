@@ -52,6 +52,19 @@ test('capture truncation is visible without inventing a character count', () => 
   assert.doesNotMatch(render(display), /0 个字符/)
 })
 
+test('timed out commands retain partial streams in both receipts and runtime error envelopes', () => {
+  const result = { timedOut: true, timeoutMs: 30000, exitCode: null, stdout: 'partial', stderr: 'warning', outputTruncated: true }
+  const error = JSON.stringify({ outcome: 'unknown', result })
+  for (const item of [tool(JSON.stringify(result)), { ...tool(''), status: 'error', error }]) {
+    const display = toolCommandDisplay(item)
+    assert.equal(display.exit_code, undefined)
+    assert.match(render(display), /命令超时（30 秒）/)
+    assert.match(render(display), /输出已截断/)
+    assert.deepEqual(preTexts(render(display)).slice(0, 2), ['partial', 'warning'])
+  }
+  assert.equal(toolCommandDisplay({ ...tool(''), error: 'unexpected error' }), undefined)
+})
+
 test('unsupported, malformed and incomplete command results remain eligible for verbatim fallback', () => {
   for (const output of ['plain\\noutput', '{"stdout":"unfinished', '{}', 'null', '[]', '"first\\nsecond"',
     JSON.stringify({ stdout: [], stderr: '', exitCode: 0 }), JSON.stringify({ stdout: '', stderr: {}, exitCode: 0 }),

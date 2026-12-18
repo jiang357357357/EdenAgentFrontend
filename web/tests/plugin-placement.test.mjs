@@ -14,13 +14,16 @@ test('API 2 accepts six declared presentation types while API 1 retains its orig
 })
 
 test('opening presentations honors fixed containers without moving the conversation or splitting its layout',()=>{
-  let state=reduce(initialWorkbench(),{type:'open',document:{id:'chat',kind:'chat',title:'Chat',sessionId:'s'}})
+  let state=reduce(initialWorkbench(),{type:'open',document:{id:'file',kind:'file',title:'File',sessionId:'s',path:'file.txt'}})
+  const conversation={id:'chat:s',sessionId:'s'}
+  state=reduce(state,{type:'open',document:{...conversation,kind:'chat',title:'Chat'}})
   const layout=state.layout
   for(const [slot,group] of [['page','main'],['sidebar_panel','auxiliary'],['bottom_panel','panel'],['full_page','application'],['floating_window','floating']]) {
     const id='plugin:'+slot
     state=reduce(state,{type:'open',document:{id,kind:'plugin',title:slot,viewKey:slot,slot,sessionId:'s'}})
     assert.equal(state.tabs.find(tab=>tab.id===id).group,group)
-    assert.equal(state.tabs.find(tab=>tab.id==='chat').group,'main')
+    assert.deepEqual(state.conversation,conversation)
+    assert.equal(state.tabs.find(tab=>tab.id==='file').group,'main')
     assert.deepEqual(state.layout,layout)
     if(slot!=='page') {
       assert.equal(reduce(state,{type:'move',id,group:'main'}),state)

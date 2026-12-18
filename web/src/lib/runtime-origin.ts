@@ -1,7 +1,7 @@
 export const RUNTIME_ORIGIN_STORAGE_KEY = "agent.runtime_origin"
 
 export type RuntimeOrigin = "mon" | "local"
-export const LOCAL_ASSISTANT_ID = -1
+export const LOCAL_CHARACTER_ID = -1
 
 let runtimeOriginRevision = 0
 let observedOrigin: RuntimeOrigin | null = null

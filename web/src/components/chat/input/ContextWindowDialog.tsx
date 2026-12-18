@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react'
-import { SessionPanelDialog } from '../SessionPanelDialog'
+import { useId, useState } from 'react'
+import { PanelDialog } from '../../feedback/PanelDialog'
+import { Gauge } from 'lucide-react'
 import { ContextContentDialog } from './ContextContentDialog'
 import type { useContextLimit } from './hooks/useContextLimit'
 
@@ -10,17 +11,18 @@ const count = (value: number) => value.toLocaleString('zh-CN')
 const presets = [16_384, 32_768, 65_536, 131_072, 262_144, 524_288, 1_048_576]
 
 export function ContextWindowDialog({ sessionId, draft, contextTokens, isRunning, onClose, info, loading, saving, error, reload, save }: Props) {
-  const [value, setValue] = useState('')
+  const [edit, setEdit] = useState<{ source: typeof info; value: string }>()
+  const value = edit && edit.source === info ? edit.value : String(info?.contextWindow ?? '')
+  const setValue = (next: string) => setEdit({ source: info, value: next })
   const [showContent, setShowContent] = useState(false)
   const inputId = useId()
-  useEffect(() => { if (info) setValue(String(info.contextWindow)) }, [info])
   const limit = Number(value)
   const valid = Boolean(info && value.trim() && Number.isSafeInteger(limit) && limit >= info.minContextWindow && limit <= info.defaultContextWindow)
   const inputBudget = info ? Math.max(0, limit - info.maxOutputTokens - Math.max(512, Math.ceil(limit * 0.05))) : 0
   const disabled = loading || saving || isRunning || !info
   const submit = async (next: number | null) => { if (await save(next)) onClose() }
   if (showContent) return <ContextContentDialog sessionId={sessionId} draft={draft} onClose={() => setShowContent(false)} />
-  return <SessionPanelDialog title="上下文上限" onClose={onClose} dismissible={!saving}>
+  return <PanelDialog icon={Gauge} title="上下文上限" onClose={onClose} dismissible={!saving}>
     <form className="space-y-5" onSubmit={event => { event.preventDefault(); if (valid && !disabled) void submit(limit) }}>
       <p className="text-text-muted">调整当前会话的上下文预算。后续请求按此上限自动压缩；多角色会话同时应用到各角色及导演。</p>
       <div className="flex items-center justify-between gap-3 rounded-xl bg-bg p-4">
@@ -55,5 +57,5 @@ export function ContextWindowDialog({ sessionId, draft, contextTokens, isRunning
         </div>
       </div>
     </form>
-  </SessionPanelDialog>
+  </PanelDialog>
 }

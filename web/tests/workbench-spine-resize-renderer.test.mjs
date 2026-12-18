@@ -22,25 +22,27 @@ test('actual Spine remains painted and attached while resizing workbench divider
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));await mkdir(logs,{recursive:true})
     await build({absWorkingDir:web,entryPoints:['tests/fixtures/workbench-spine-resize.tsx'],outfile:path.join(scratch,'renderer.js'),bundle:true,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'resize-boundaries',setup(builder){
       builder.onResolve({filter:/plugin-ui\/PluginUiProvider$/},()=>({path:'plugin-ui-test',namespace:'fixture'}))
+      builder.onResolve({filter:/^\.\/Workspace(?:TextDocument|LargeFileView)$/},()=>({path:'empty-file-editor',namespace:'file-editor-fixture'}))
+      builder.onLoad({filter:/.*/,namespace:'file-editor-fixture'},()=>({contents:'export default function FileEditor(){return null}',loader:'js'}))
       builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePluginUi=()=>({views:[],errors:[],extensions:[],origin:"local"});export const PluginUiSession=({children})=>children;',loader:'js'}))
       builder.onLoad({filter:/SpineCharacterCanvas\.tsx$/},async args=>({contents:(await readFile(args.path,'utf8')).replace('appRef.current = app','appRef.current = app; window.__spineApp = app; window.__spineInstances++'),loader:'tsx'}))
     }},extensionFrameEsbuild()]})
     const index=await readFile(path.join(web,'dist/index.html'),'utf8'),css=/href="(?:\.?\/)?(assets\/[^"<>]+\.css)"/.exec(index)[1]
-    await writeFile(path.join(scratch,'index.html'),`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="${pathToFileURL(path.join(web,'dist',css)).href}"><body class="bg-bg text-text"><div id="root"></div><script>window.__assetBase='http://127.0.0.1:${server.address().port}';window.__fixtureErrors=[];window.addEventListener('error',e=>window.__fixtureErrors.push(e.message));window.addEventListener('unhandledrejection',e=>window.__fixtureErrors.push(String(e.reason)));</script><script src="renderer.js"></script>`)
+    await writeFile(path.join(scratch,'index.html'),`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="${pathToFileURL(path.join(web,'dist',css)).href}"><link rel="stylesheet" href="${pathToFileURL(path.join(web,'src/workbench.css')).href}"><link rel="stylesheet" href="renderer.css"><body class="bg-bg text-text"><div id="root"></div><script>window.__assetBase='http://127.0.0.1:${server.address().port}';window.__fixtureErrors=[];window.addEventListener('error',e=>window.__fixtureErrors.push(e.message));window.addEventListener('unhandledrejection',e=>window.__fixtureErrors.push(String(e.reason)));</script><script src="renderer.js"></script>`)
     const screenshot=path.join(logs,'workbench-spine-resize-'+(baseline?'before':'after')+'.png')
     await writeFile(path.join(scratch,'main.cjs'),`
 const {app,BrowserWindow}=require('electron');const {writeFile}=require('node:fs/promises');
 app.disableHardwareAcceleration();app.commandLine.appendSwitch('enable-unsafe-swiftshader');app.setPath('userData',${JSON.stringify(path.join(scratch,'profile'))});
-app.whenReady().then(async()=>{const window=new BrowserWindow({show:false,width:1552,height:840,webPreferences:{backgroundThrottling:false,offscreen:true}});const delay=ms=>new Promise(r=>setTimeout(r,ms));
+app.whenReady().then(async()=>{const window=new BrowserWindow({show:false,width:1800,height:840,webPreferences:{backgroundThrottling:false,offscreen:true}});const delay=ms=>new Promise(r=>setTimeout(r,ms));
 try{await window.loadFile(${JSON.stringify(path.join(scratch,'index.html'))});
 for(let n=0;n<400&&!await window.webContents.executeJavaScript('window.__ready');n++)await delay(50);
 if(!await window.webContents.executeJavaScript('window.__ready'))throw Error('Spine did not become ready: '+await window.webContents.executeJavaScript('JSON.stringify({errors:window.__fixtureErrors,body:document.body.innerText.slice(0,500)})'));
 await window.webContents.executeJavaScript('startResizeProbe()');
 const drag=async(name,deltas)=>{await window.webContents.executeJavaScript('dragDivider('+JSON.stringify(name)+','+JSON.stringify(deltas)+')');await delay(100)};
-await drag('工具侧栏宽度',Array.from({length:50},(_,i)=>-Math.round(300*Math.sin(Math.PI*i/49))));
+await drag('角色栏宽度',Array.from({length:50},(_,i)=>-Math.round(300*Math.sin(Math.PI*i/49))));
 const wide=await window.webContents.executeJavaScript('JSON.parse(JSON.stringify(resizeProbe))');
 window.setContentSize(1200,800);await delay(200);
-await drag('主侧栏宽度',Array.from({length:50},(_,i)=>Math.round(145*(.5-.5*Math.cos(8*Math.PI*i/49)))));
+await drag('侧边栏宽度',Array.from({length:50},(_,i)=>Math.round(145*(.5-.5*Math.cos(8*Math.PI*i/49)))));
 const result=await window.webContents.executeJavaScript('({...JSON.parse(JSON.stringify(resizeProbe)),instances:__spineInstances})');result.wide=wide;
 await writeFile(${JSON.stringify(screenshot)},(await window.webContents.capturePage()).toPNG());process.stdout.write('RESIZE_RESULT='+JSON.stringify(result)+'\\n');
 }catch(error){process.stderr.write(String(error.stack||error));process.exitCode=1}finally{window.destroy();app.quit()}});`)

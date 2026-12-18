@@ -15,7 +15,7 @@ class Socket extends EventTarget {
     this.requests.push(request)
     if (request.method !== 'initialize') return
     queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({
-      jsonrpc: '2.0', id: request.id, result: { protocolVersion: 2, serverName: 'fixture', serverVersion: '2',
+      jsonrpc: '2.0', id: request.id, result: { protocolVersion: 3, serverName: 'fixture', serverVersion: '2',
         agentCoreVersion: 'pi', runtimeOrigin: 'local', capabilities: [] }, error: null,
     }) })))
   }

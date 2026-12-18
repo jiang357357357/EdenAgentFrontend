@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PluginUiLoadedView } from '../../lib/plugin-ui-runtime'
 import { usePluginUi } from '../plugin-ui/PluginUiProvider'
+import { menuIcon, resolveIcon } from '../plugin-ui/ExtensionIcon'
 import { extensionViewActions } from '../plugin-ui/extension-view-actions'
 import { invokeExtension } from '../../lib/extensions/extension-invocation'
 import { matchesContribution } from '../../lib/extensions/contribution-context'
@@ -8,7 +9,7 @@ import { extensionShortcutOwner, publishExtensionShortcuts, runExtensionShortcut
 import type { WorkbenchCommand } from './WorkbenchDialogs'
 import type { ExtensionUiActions } from '../../lib/extensions/extension-bridge'
 import type { ExtensionController } from '../../lib/extensions/extension-controller'
-export interface ExtensionMenuEntry { location: string; view?: string; command: WorkbenchCommand; title: string; order: number }
+export interface ExtensionMenuEntry { location: string; view?: string; command: WorkbenchCommand; title: string; order: number; icon?: string }
 
 export function useExtensionWorkbench({ sessionId, running, activeView, onOpenView, notice, active=true }: {
   sessionId: string; running: boolean; activeView?: string; onOpenView(view: PluginUiLoadedView, sessionId?: string): void; notice(message: string): void; active?:boolean
@@ -37,6 +38,7 @@ export function useExtensionWorkbench({ sessionId, running, activeView, onOpenVi
       const keys = contributes.keybindings.filter(key => key.command === command.id && matchesContribution(key.when, context)).map(item => item.key)
       const shortcut = keys[0]
       const item: WorkbenchCommand = { id: 'extension:' + prefix + command.id, title: `${extension.module.pluginName}：${command.title}`, shortcut,
+        icon: resolveIcon(extension.module, command.icon),
         run: async (args = []) => {
           latest.current.notice('')
           const id = crypto.randomUUID(), controller = new AbortController()
@@ -52,7 +54,7 @@ export function useExtensionWorkbench({ sessionId, running, activeView, onOpenVi
     for (const menu of contributes.menus) {
       const command = declared.get(menu.command)
       if (command && matchesContribution(menu.when, context)) menus.push({ location: menu.location, ...(menu.view ? { view: prefix + menu.view } : {}), command,
-        title: contributes.commands.find(item => item.id === menu.command)!.title, order: menu.order })
+        title: contributes.commands.find(item => item.id === menu.command)!.title, order: menu.order, icon: menuIcon(extension.module, menu) })
     }
     for (const item of contributes.statusBar) if (matchesContribution(item.when, context)) statusItems.push({ key: prefix + item.id,
       text: statuses[prefix + extension.module.revision + '/' + item.id] ?? item.text, command: item.command ? declared.get(item.command) : undefined, alignment: item.alignment, priority: item.priority })

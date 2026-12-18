@@ -40,18 +40,17 @@ test('duration, copy and delete are adjacent controls and rendering never perfor
   assert.equal((unavailable.match(/disabled=""/g) ?? []).length, 2)
 })
 
-test('confirmation card offers explicit cancel and delete, and pending deletion prevents duplicate decisions', () => {
+test('the destructive reply dialog offers explicit cancel and delete and respects a busy session', () => {
   const html = render(MessageDeleteConfirmation, { onCancel: unexpected, onConfirm: unexpected })
   assert.match(html, /确定删除这条回答吗/)
   assert.match(html, /聊天记录和模型上下文/)
   assert.match(html, /用户输入保留/)
   assert.match(html, /取消/)
   assert.match(html, /已执行的操作不会撤销/)
-  const pending = render(MessageDeleteConfirmation, { deleting: true, error: 'server unavailable', onCancel: unexpected, onConfirm: unexpected })
-  assert.match(pending, /删除中/)
-  assert.match(pending, /删除失败/)
-  assert.match(pending, /server unavailable/)
-  assert.equal((pending.match(/disabled=""/g) ?? []).length, 2)
+  assert.match(html, /role="alertdialog"/)
+  assert.match(html, /data-initial-focus="true"[^>]*>取消/)
+  const disabled = render(MessageDeleteConfirmation, { disabled: true, onCancel: unexpected, onConfirm: unexpected })
+  assert.match(disabled, /type="submit"[^>]*disabled=""[^>]*>删除/)
 })
 
 test('completed assistant messages have actions even without timing; user and streaming messages do not', () => {
@@ -85,8 +84,8 @@ test('a tool loop ending in a sticker has exactly one footer with the entire rep
 })
 
 test('reply groups keep actors, users, runs and compactions separate and acknowledge an unloaded prefix', () => {
-  const make = (id, runID, assistantID = 1) => ({ id, role: 'assistant', runID, content: id, timestamp: '12:00',
-    speaker: { assistantID, assistantName: `A${assistantID}` } })
+  const make = (id, runID, actorId = 1) => ({ id, role: 'assistant', runID, content: id, timestamp: '12:00',
+    speaker: { actorId, actorName: `A${actorId}` } })
   const messages = [make('a', 'one'), make('b', 'one'), make('c', 'one', 2), make('d', 'two', 2),
     { ...make('user', 'two'), role: 'user' }, make('e', 'two'), make('compaction:summary', 'two'), make('f', 'two')]
   assert.deepEqual([...groups.buildReplyActionGroups(messages).keys()], ['b', 'c', 'd', 'e', 'compaction:summary', 'f'])

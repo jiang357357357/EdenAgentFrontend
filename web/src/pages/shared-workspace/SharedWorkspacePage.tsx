@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { readSharedDirectory, selectSharedDirectory } from "../../lib/shared-workspace-client"
-import { selectDesktopWorkspaceDirectory } from "../../lib/desktop-window"
+import { useDirectoryPicker } from "../../components/feedback/use-directory-picker"
 import { getRuntimeOriginRevision } from "../../lib/runtime-origin"
 import { useSharedWorkspace, type SharedWorkspaceScope } from "../../components/shared-workspace/use-shared-workspace"
 import { SharedWorkspacePageView } from "./SharedWorkspacePageView"
@@ -12,6 +12,7 @@ export function SharedWorkspacePage({ scope, scopeVersion = 0, onBack, onDirecto
   onDirectoryChanged(scope: SharedWorkspaceScope): void
 }) {
   const [choosing, setChoosing] = useState(false)
+  const { chooseDirectory, directoryDialog } = useDirectoryPicker()
   const [directoryError, setDirectoryError] = useState("")
   const pending = useRef(false)
   const mounted = useRef(true)
@@ -34,8 +35,7 @@ export function SharedWorkspacePage({ scope, scopeVersion = 0, onBack, onDirecto
     try {
       const selected = await readSharedDirectory(scope.sessionId)
       if (!current() || !owner.isCurrent()) return
-      const path = window.edenAgentDesktop ? await selectDesktopWorkspaceDirectory(scope.directoryPath)
-        : window.prompt("输入服务端上的文件夹绝对路径", scope.directoryPath)?.trim()
+      const path = await chooseDirectory("切换共享目录", scope.directoryPath)
       if (!path || !current()) return
       if (!owner.isCurrent()) return
       const result = await selectSharedDirectory(scope.sessionId, path, selected.revision)
@@ -56,6 +56,9 @@ export function SharedWorkspacePage({ scope, scopeVersion = 0, onBack, onDirecto
       }
     }
   }
-  return <SharedWorkspacePageView owner={owner} root={scope.directoryPath} choosing={choosing} directoryError={directoryError}
-    onBack={onBack} onChooseWorkspace={() => void chooseWorkspace()} />
+  return <>
+    {directoryDialog}
+    <SharedWorkspacePageView owner={owner} root={scope.directoryPath} choosing={choosing} directoryError={directoryError}
+      onBack={onBack} onChooseWorkspace={() => void chooseWorkspace()} />
+  </>
 }

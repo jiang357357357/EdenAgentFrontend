@@ -1,5 +1,7 @@
+import { usePopupPosition } from '../feedback/use-popup-position'
+import { navigateMenu } from '../feedback/menu-navigation'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, ChevronDown, Eye, EyeOff, Images, Move, UserRound, UserRoundCheck } from 'lucide-react'
+import { BookOpen, ChevronDown, Images, Move, UserRound, UserRoundCheck } from 'lucide-react'
 import type { CharacterConfigurationView } from '../../lib/character-navigation'
 
 export interface WorkbenchCharacterActions {
@@ -23,49 +25,37 @@ export function WorkbenchCharacterMenu({ origin, name, onConfigure, onOpenRoster
     { label: '完整角色', Icon: BookOpen, run: () => onConfigure('complete') },
     { label: '视觉资源', Icon: Images, run: () => onConfigure('visual') },
   ] : onOpenRoster ? [{ label: '值日生', Icon: UserRoundCheck, run: onOpenRoster }] : []
+  usePopupPosition(menu, trigger, open)
   useLayoutEffect(() => {
     const panel = menu.current
     if (!open || !panel) return
-    const position = () => {
-      const box = trigger.current!.getBoundingClientRect()
-      panel.style.maxHeight = `${Math.max(1, innerHeight - box.bottom - 16)}px`
-      panel.style.left = `${Math.max(8, Math.min(box.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8))}px`
-      panel.style.top = `${box.bottom + 6}px`
-    }
-    panel.showPopover(); position()
     const buttons = panel.querySelectorAll<HTMLButtonElement>('button')
     buttons[first.current < 0 ? buttons.length - 1 : 0]?.focus()
-    window.addEventListener('resize', position)
-    return () => window.removeEventListener('resize', position)
   }, [open])
   const choose = (run: () => void) => { setOpen(false); run() }
-  return <div className="workbench-character-control">
-    <button ref={trigger} type="button" className="workbench-command" aria-label="角色" title="角色"
+  const toggleLabel = portraitVisible ? '隐藏角色栏' : '显示角色栏'
+  return <div className="workbench-character-control" role="group" aria-label="角色控制">
+    <button type="button" className="workbench-icon workbench-character-toggle" aria-label={toggleLabel} title={toggleLabel}
+      aria-pressed={portraitVisible} onClick={() => choose(onTogglePortrait)}><UserRound size={16}/></button>
+    <button ref={trigger} type="button" className="workbench-command workbench-character-more" aria-label="角色" title="角色菜单"
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => { first.current = 0; setOpen(value => !value) }}
       onKeyDown={event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault(); first.current = event.key === 'ArrowUp' ? -1 : 0; setOpen(true)
         }
-      }}><UserRound size={16}/><ChevronDown size={12}/></button>
-    {open && <div ref={menu} id={id} role="menu" aria-label="角色菜单" popover="auto" className="workbench-character-menu surface-scrollbars"
+      }}><ChevronDown size={14}/></button>
+    {open && <div ref={menu} id={id} role="menu" aria-label="角色菜单" popover="auto" className="eden-menu workbench-character-menu surface-scrollbars"
       onToggle={event => { if (event.newState === 'closed' && event.currentTarget.isConnected) setOpen(false) }}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus(); return }
         if (event.key === 'Tab') { setOpen(false); trigger.current?.focus(); return }
-        const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
-        const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-        const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
-          : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1
-        if (next >= 0) { event.preventDefault(); buttons[next]?.focus() }
+        navigateMenu(event)
       }}>
       <p className="workbench-character-name">{name || '角色'}</p>
       {items.map(({ label, Icon, run }) => <button key={label} type="button" role="menuitem" onClick={() => choose(run)}><Icon size={16}/>{label}</button>)}
-      <div role="separator"/>
-      <button type="button" role="menuitemcheckbox" aria-checked={portraitVisible} onClick={() => choose(onTogglePortrait)}>
-        {portraitVisible ? <EyeOff size={16}/> : <Eye size={16}/>}<span>{portraitVisible ? '隐藏角色立绘' : '显示角色立绘'}</span>
-      </button>
-      <button type="button" role="menuitemcheckbox" aria-label="角色移动" aria-checked={editing} title="开启后可拖动角色、滚轮缩放；Esc 结束调整" onClick={() => choose(onToggleEditing)}>
+      {!!items.length && <div role="separator"/>}
+      <button type="button" role="menuitemcheckbox" aria-label="角色移动" aria-checked={editing} title="开启后可拖动、缩放和旋转角色。Esc 结束调整" onClick={() => choose(onToggleEditing)}>
         <Move size={16}/><span className="flex-1">角色移动</span><small className="text-text-muted">{editing ? '开启' : '关闭'}</small>
       </button>
     </div>}

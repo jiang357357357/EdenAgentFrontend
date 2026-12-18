@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useContext, useEffect, useMemo, useState } from "react"
 import type { ActiveCharacterAction, CoreCharacter } from "../../../lib/auth"
 import { resolveCoreAssetUrl } from "../../../lib/auth"
 import {
@@ -7,6 +7,7 @@ import {
   type SpineLoadFailure,
 } from "../../../lib/spine-load-policy"
 import { CharacterStandeeImage } from "./CharacterStandeeImage"
+import { CharacterPlacementContext, characterPlacementStyle } from "../character-placement-context"
 import { resolveSpineLayout, selectExactSpineAsset, selectSpineAsset, type SpineLayout } from "./spine/spine-layout"
 
 const LazySpineCharacterCanvas = lazy(() =>
@@ -52,6 +53,7 @@ export function CharacterVisualRenderer({
   renderQuality = "default",
   onReady,
 }: CharacterVisualRendererProps) {
+  const placement = useContext(CharacterPlacementContext)
   const activeActionImage =
     activeAction?.imageUrl ||
     activeAction?.action?.static_image_url ||
@@ -110,7 +112,7 @@ export function CharacterVisualRenderer({
     }
   }, [recovery.failure?.retryable, recovery.retryAt, recovery.spineKey, spineKey])
 
-  const renderFallback = () => fallbackImage ? (
+  const fallback = fallbackImage ? (
     <CharacterStandeeImage
       src={fallbackImage}
       alt={activeActionLabel ? `${displayName} - ${activeActionLabel}` : displayName}
@@ -124,7 +126,11 @@ export function CharacterVisualRenderer({
     </div>
   )
 
-  if (!spineAsset || !resolveSpineLayout(spineAsset.layout) || currentFailure) return renderFallback()
+  if (!spineAsset || !resolveSpineLayout(spineAsset.layout) || currentFailure) {
+    return placement && fallbackImage
+      ? <div className="absolute inset-0" style={characterPlacementStyle(placement)}>{fallback}</div>
+      : fallback
+  }
 
   return (
     <Suspense fallback={null}>

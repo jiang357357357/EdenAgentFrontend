@@ -16,7 +16,7 @@ export function ApplicationPageLayout({ page, sessionId, chat, editorVisible = f
     const inActivityRail = document.activeElement?.closest(".workbench-activity-rail")
     if (active && !inActivityRail) content.current?.focus({ preventScroll: true })
     else if (!active && !inActivityRail && !previous.current && editorVisible) {
-      const target = workbench.current?.querySelector<HTMLElement>('.workbench-surface:not([hidden]) textarea')
+      const target = workbench.current?.querySelector<HTMLElement>('.workbench-surface:not([hidden]) .workbench-conversation-view textarea')
         ?? workbench.current?.closest('.workbench-shell')?.querySelector<HTMLElement>('.workbench-command')
       target?.focus({ preventScroll: true })
     }

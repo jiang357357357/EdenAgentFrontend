@@ -1,6 +1,7 @@
+import { PanelDialog } from '../../components/feedback/PanelDialog'
 import { DiaryContent } from "./DiaryContent"
-import { useEffect, useRef, useState } from "react"
-import { X, Download, RefreshCw } from "lucide-react"
+import { useEffect, useState } from "react"
+import { History, Download, RefreshCw } from "lucide-react"
 import { getSelfAwakeExecution } from "../../lib/agent-client"
 import type { SelfAwakeExecutionInfo } from "../../generated/eden-agent-rpc"
 
@@ -25,24 +26,6 @@ export function SelfAwakeExecutionDialog({ runId, onClose }: { runId: string; on
   const [data, setData] = useState<SelfAwakeExecutionInfo | null>(null)
   const [error, setError] = useState("")
   const [refresh, setRefresh] = useState(0)
-  const dialog = useRef<HTMLDivElement>(null)
-  const close = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    close.current?.focus()
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-      if (event.key === "Tab") {
-        const nodes = dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), summary, a[href]')
-        if (!nodes?.length) return
-        const first = nodes[0], last = nodes[nodes.length - 1]
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
-      }
-    }
-    window.addEventListener("keydown", key)
-    return () => { window.removeEventListener("keydown", key); previous?.focus() }
-  }, [onClose])
   useEffect(() => {
     let active = true
     setData(null); setError("")
@@ -63,15 +46,12 @@ export function SelfAwakeExecutionDialog({ runId, onClose }: { runId: string; on
     const link = document.createElement("a"); link.href = url; link.download = `self-awake-${runId}.json`; link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/35 p-6" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="self-awake-execution-title" className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-card p-6 shadow-xl">
-      <div className="flex items-center gap-3 border-b border-border pb-4">
-        <h2 id="self-awake-execution-title" className="flex-1 text-xl">本次自醒 · 执行记录</h2>
+  return <PanelDialog title="本次自醒 · 执行记录" icon={History} closeLabel="关闭执行记录"
+    onClose={onClose} size="wide" actions={<>
         <button onClick={() => setRefresh(value => value + 1)} title="刷新记录" aria-label="刷新记录"><RefreshCw size={19} /></button>
         <button disabled={!data} onClick={download} title="下载记录" aria-label="下载记录"><Download size={19} /></button>
-        <button ref={close} onClick={onClose} aria-label="关闭执行记录"><X /></button>
-      </div>
-      <div className="overflow-y-auto py-4 space-y-4 text-sm">
+    </>}>
+      <div className="space-y-4">
         {error ? <p role="alert" className="text-danger">{error}</p> : !data ? <p>正在读取执行记录…</p> : <>
           <p>状态：{statuses[String(run.status)] ?? String(run.status ?? "未知")} · 尝试 {String(run.attempts ?? 0)} 次 · 调用工具 {String(events.filter(event => event.kind === "agent.tool_execution_start").length)} 次</p>
           <p className="break-all text-text-muted">记录标识：{data.path}</p>
@@ -111,6 +91,5 @@ export function SelfAwakeExecutionDialog({ runId, onClose }: { runId: string; on
           <p className="text-xs text-text-muted">{String(record.recordNote ?? "")}</p>
         </>}
       </div>
-    </div>
-  </div>
+  </PanelDialog>
 }

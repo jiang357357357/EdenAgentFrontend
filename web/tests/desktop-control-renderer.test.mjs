@@ -28,7 +28,7 @@ test('desktop controls use real RPC and show active, paused, stopped and error s
   ws.on('connection', socket => socket.on('message', raw => {
     const message = JSON.parse(String(raw)); requests.push(message)
     const reply = result => socket.send(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
-    if (message.method === 'initialize') return reply({ protocolVersion: 2, serverName: 'fixture', serverVersion: 'test', agentCoreVersion: 'test', runtimeOrigin: 'local', capabilities: ['desktop.status', 'desktop.control'] })
+    if (message.method === 'initialize') return reply({ protocolVersion: 3, serverName: 'fixture', serverVersion: 'test', agentCoreVersion: 'test', runtimeOrigin: 'local', capabilities: ['desktop.status', 'desktop.control'] })
     if (message.method === 'desktop.status') return reply(status)
     if (message.method === 'desktop.control') {
       if (rejectControl) { socket.send(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'fixture control failure' } })); return }

@@ -8,14 +8,14 @@ import {
   shouldShowOrganizingReply,
 } from "../src/lib/message-grouping.ts"
 
-function message(id, role, runID, assistantID = 1) {
+function message(id, role, runID, actorId = 1) {
   return {
     id,
     role,
     runID,
     content: "",
     timestamp: "12:00",
-    speaker: role === "assistant" ? { assistantID, assistantName: `助手${assistantID}` } : undefined,
+    speaker: role === "assistant" ? { actorId, actorName: `助手${actorId}` } : undefined,
   }
 }
 

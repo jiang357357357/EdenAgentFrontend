@@ -13,9 +13,9 @@ export function stickerMessage(event: SessionEventInput): ApiMessage | undefined
   if (!Number.isFinite(stickerID) || !Number.isFinite(characterID) || typeof url !== "string" || !url
     || typeof name !== "string" || !name) return
   const id = event.id, created = Number(event.createdAt), actor = object(payload.actor), speaker = object(payload.speaker)
-  const assistantID = speaker.assistantID ?? actor.assistantID
-  const identity = typeof assistantID === "string" || typeof assistantID === "number"
-    ? { speaker: { assistantID, assistantName: typeof speaker.assistantName === "string" ? speaker.assistantName : "", characterID } } : {}
+  const actorId = speaker.actorId ?? actor.actorId
+  const identity = typeof actorId === "string" || typeof actorId === "number"
+    ? { speaker: { actorId, actorName: typeof speaker.actorName === "string" ? speaker.actorName : "", characterID } } : {}
   const alt = part.alt ?? part.description
   return {
     info: { id, role: "assistant", modelID: "", providerID: "", ...identity,

@@ -1,3 +1,4 @@
+import { DangerButton } from '../../components/feedback/DangerButton'
 import type { ConnectorCredentialStatus as CredentialStatus } from '@eden/api'
 import { useEffect, useRef, useState } from 'react'
 import { rpcRequestForOrigin } from '../../lib/rpc-transport'
@@ -42,7 +43,9 @@ export function ConnectorCredential({ id, onChanged }: { id: string; onChanged?:
           disabled={busy || !status.supported} onChange={event => setSecret(event.target.value)} className="mt-1 w-full rounded border px-3 py-2" /></label>
       <div className="mt-3 flex gap-3">
         <button type="button" disabled={busy || !status.supported || !secret} onClick={() => void change(false)}>保存凭据</button>
-        <button type="button" disabled={busy || !status.configured} onClick={() => void change(true)}>删除凭据</button>
+        <DangerButton key={id} disabled={busy || !status.configured} heading="删除凭据" action="确认删除"
+          message="删除此身份的私有凭据后，连接器将停用。再次使用时需要重新配置凭据并授权。"
+          onConfirm={() => change(true)}>删除凭据</DangerButton>
       </div>
     </>}
   </section>

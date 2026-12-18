@@ -23,7 +23,7 @@ test("handoff events replace the live conversation participant without rehydrati
   let state = reducer.runtimeReducer(reducer.initialRuntimeState, reducer.hydrateSessionList([{
     id: "session-1",
     title: "handoff",
-    participants: [{ assistantID: 4, assistantName: "Plana", position: 0 }],
+    participants: [{ actorId: 4, actorName: "Plana", position: 0 }],
     time: { created: 1, updated: 1 },
   }]))
   const event = (eventType, payload, seq) => ({
@@ -35,8 +35,8 @@ test("handoff events replace the live conversation participant without rehydrati
     createdAt: BigInt(seq + 1),
   })
   const target = {
-    assistantId: 3,
-    assistantName: "Arona",
+    actorId: 3,
+    actorName: "Arona",
     characterId: 3,
     characterName: "阿罗娜",
     avatarUrl: "/arona.png",
@@ -46,19 +46,19 @@ test("handoff events replace the live conversation participant without rehydrati
 
   for (const projected of runtimeTransport.projectSessionEvent(event(
     "session.assistant_handoff.requested",
-    { jobId: "job-1", assistantId: 3, participant: target },
+    { jobId: "job-1", actorId: 3, participant: target },
     1,
   ))) {
     state = reducer.runtimeReducer(state, reducer.applyRuntimeEvent(projected))
   }
   assert.equal(state.sessions["session-1"].assistantHandoff.status, "scheduled")
-  assert.equal(state.sessions["session-1"].participants[0].assistantName, "Plana")
+  assert.equal(state.sessions["session-1"].participants[0].actorName, "Plana")
 
   for (const raw of [
     event("session.participants_updated", { participants: [target] }, 2),
     event("session.assistant_handoff.completed", {
       jobId: "job-1",
-      assistantId: 3,
+      actorId: 3,
       participant: target,
     }, 3),
   ]) {
@@ -70,8 +70,8 @@ test("handoff events replace the live conversation participant without rehydrati
   const session = state.sessions["session-1"]
   assert.equal(session.assistantHandoff.status, "completed")
   assert.equal(session.participants.length, 1)
-  assert.equal(session.participants[0].assistantID, 3)
-  assert.equal(session.participants[0].assistantName, "Arona")
+  assert.equal(session.participants[0].actorId, 3)
+  assert.equal(session.participants[0].actorName, "Arona")
   assert.equal(session.participants[0].ttsConfigID, 7)
 })
 
@@ -86,7 +86,7 @@ test("failed handoffs become visible session errors", () => {
     sessionId: "session-1",
     seq: 1n,
     eventType: "session.assistant_handoff.failed",
-    payload: { jobId: "job-1", assistantId: 3, error: "model unavailable" },
+    payload: { jobId: "job-1", actorId: 3, error: "model unavailable" },
     createdAt: 2n,
   })
   for (const event of events) {

@@ -1,0 +1,179 @@
+.action-dialog, .panel-dialog {
+  --dialog-ink: var(--color-accent);
+  --dialog-fill: var(--color-accent);
+  --dialog-button-text: var(--color-on-accent);
+  --dialog-size: calc(14px + var(--interface-component-font-delta, 0px));
+  margin: auto;
+  width: min(26rem, 100vw - 2rem);
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-text);
+  font-size: var(--dialog-size);
+  line-height: 1.55;
+  box-shadow: 0 22px 64px -14px color-mix(in srgb, var(--color-scrim) 32%, transparent);
+}
+.action-dialog[data-danger] {
+  --dialog-ink: var(--color-danger);
+  --dialog-fill: var(--color-danger-solid);
+  --dialog-button-text: var(--color-on-solid);
+}
+.action-dialog.workbench-close-dialog { width: min(31rem, 100vw - 2rem); }
+.action-dialog::backdrop, .panel-dialog::backdrop, .dialog-backdrop {
+  background: color-mix(in srgb, var(--color-scrim) 32%, transparent);
+  backdrop-filter: blur(3px);
+}
+.action-dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2rem - 2px);
+  padding: clamp(14px, 4vw, 22px);
+  gap: 16px;
+}
+.action-dialog header, .action-dialog footer, .action-dialog button, .action-dialog-symbol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.action-dialog-symbol {
+  justify-content: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  color: var(--dialog-ink);
+  background: color-mix(in srgb, var(--dialog-ink) 11%, transparent);
+}
+.action-dialog h2 { flex: 1; font-size: 1.25em; font-weight: 600; overflow-wrap: anywhere; }
+.action-dialog-content {
+  min-height: 2em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  line-height: 1.75;
+  padding: 3px;
+  margin: -3px;
+}
+.action-dialog-content strong { color: var(--color-text); font-weight: 600; }
+.action-dialog fieldset { min-width: 0; border: 0; padding: 0; }
+.action-dialog label { display: block; margin-bottom: 6px; }
+.action-dialog input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-input);
+  color: var(--color-text);
+  padding: 9px 12px;
+}
+.action-dialog footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 5px; }
+.action-dialog button {
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border-radius: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .14s, color .14s, transform .14s, filter .14s;
+}
+.action-dialog footer button { padding: 6px 18px; min-width: 78px; border: 1px solid var(--color-border); }
+.action-dialog .action-dialog-close { width: 36px; color: var(--color-text-muted); margin-right: -6px; }
+.action-dialog button:enabled:hover { background: var(--color-surface-hover); color: var(--color-text); }
+.action-dialog footer .action-dialog-submit {
+  background: var(--dialog-fill);
+  color: var(--dialog-button-text);
+  border-color: transparent;
+}
+.action-dialog footer .action-dialog-submit:enabled:hover {
+  background: var(--dialog-fill);
+  color: var(--dialog-button-text);
+  filter: brightness(1.09);
+}
+.action-dialog button:disabled { opacity: .55; cursor: default; }
+.action-dialog button:enabled:active { transform: scale(.96); }
+.action-dialog button:focus-visible, .action-dialog input:focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+@media (max-height: 260px) {
+  .action-dialog form { max-height: none; gap: 10px; padding: 14px; }
+  .action-dialog-content { max-height: 45dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.action-dialog, .panel-dialog)[open] { animation: action-dialog-enter .2s cubic-bezier(.2,.8,.2,1) both; }
+  :is(.action-dialog, .panel-dialog)[open]::backdrop { animation: action-dialog-shade .18s both; }
+  :is(.action-dialog, .panel-dialog)[data-leaving] { animation: action-dialog-exit .13s ease-in both; }
+  :is(.action-dialog, .panel-dialog)[data-leaving]::backdrop { animation: action-dialog-fade .13s both; }
+  @keyframes action-dialog-enter { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+  @keyframes action-dialog-exit { to { opacity: 0; transform: translateY(5px) scale(.98); } }
+  @keyframes action-dialog-shade { from { opacity: 0; } }
+  @keyframes action-dialog-fade { to { opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-dialog button { transition: none; }
+  .action-dialog button:enabled:active { transform: none; }
+}
+
+.panel-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: min(var(--panel-width, 48rem), 100vw - 24px);
+  max-height: min(90dvh, 100dvh - 24px);
+  overflow: hidden;
+}
+.panel-dialog[open] { display: flex; flex-direction: column; }
+.panel-dialog[data-size=compact] { --panel-width: 29rem; }
+.panel-dialog[data-size=medium] { --panel-width: 36rem; }
+.panel-dialog[data-size=wide] { --panel-width: 55rem; }
+.panel-dialog-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(10px, 2vh, 16px) clamp(14px, 4vw, 22px);
+  border-bottom: 1px solid var(--color-border);
+}
+.panel-dialog-header h2 { flex: 1; font-size: 1.25em; font-weight: 600; overflow-wrap: anywhere; }
+.panel-dialog-header button, .panel-dialog .preview-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--color-text-muted);
+}
+.panel-dialog-header button:last-child { margin-right: -6px; }
+.panel-dialog-header button:hover:enabled, .panel-dialog .preview-close:hover { background: var(--color-surface-hover); color: var(--color-text); }
+.panel-dialog-header button:disabled { opacity: .5; }
+.panel-dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(14px, 4vw, 22px); overflow-wrap: anywhere; }
+.panel-dialog :is(button, a, select, input, textarea):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.panel-dialog .panel-actions { display: flex; justify-content: end; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+.panel-dialog .panel-actions button, .panel-dialog footer button { min-height: 36px; min-width: 78px; border-radius: 10px; }
+.panel-dialog .panel-actions button:first-child { color: var(--color-text); border: 1px solid var(--color-border); }
+.panel-dialog .panel-actions button:first-child:hover { background: var(--color-surface-hover); }
+.panel-dialog .panel-actions button:last-child:hover:enabled { filter: brightness(1.09); }
+@media (max-height: 260px) {
+  .panel-dialog[open] { overflow-y: auto; }
+  .panel-dialog-body, .panel-dialog > form { flex-shrink: 0; }
+}
+
+.panel-dialog.image-preview {
+  width: fit-content;
+  max-width: 94vw;
+  min-width: 56px;
+  min-height: 56px;
+  border: 0;
+  background: transparent;
+  justify-content: center;
+  align-items: center;
+}
+.panel-dialog.image-preview::backdrop { background: color-mix(in srgb, var(--color-scrim) 76%, transparent); }
+.image-preview img { display: block; max-height: min(90dvh, 100dvh - 24px); max-width: 94vw; object-fit: contain; }
+.image-preview .preview-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+}

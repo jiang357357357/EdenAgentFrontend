@@ -1,3 +1,4 @@
+import { PanelDialog } from '../../components/feedback/PanelDialog'
 import { ConnectorHistory } from './ConnectorHistory'
 import { ConnectorCredential } from './ConnectorCredential'
 import { ConnectorPermissions } from './ConnectorPermissions'
@@ -22,7 +23,6 @@ import {
   Settings2,
   ShieldCheck,
   TestTube2,
-  X,
 } from "lucide-react"
 import {
   createConnector,
@@ -124,6 +124,7 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
+  const [addError, setAddError] = useState("")
   const [addOpen, setAddOpen] = useState(false)
   const [newType, setNewType] = useState("")
   const [newIdentity, setNewIdentity] = useState("")
@@ -207,7 +208,7 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
   async function addConnector() {
     if (!newType || !newIdentity.trim()) return
     setBusy("add")
-    setError("")
+    setAddError("")
     try {
       const settings = JSON.parse(newSettings) as unknown
       if (!settings || typeof settings !== "object" || Array.isArray(settings))
@@ -224,7 +225,7 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
       setNewSettings("{}")
       setAddOpen(false)
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : String(nextError))
+      setAddError(nextError instanceof Error ? nextError.message : String(nextError))
     } finally {
       setBusy("")
     }
@@ -273,7 +274,7 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
         </label>
         <button
           type="button"
-          onClick={() => setAddOpen(true)}
+          onClick={() => { setAddError(""); setAddOpen(true) }}
           className="mt-3 flex h-11 items-center justify-center gap-2 rounded-xl bg-accent text-sm text-on-accent hover:bg-accent-hover"
         >
           <Plus className="h-4 w-4" />
@@ -575,26 +576,13 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
       </section>
 
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/25 p-5 backdrop-blur-sm">
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
-            <div className="flex items-center">
-              <div>
-                <h2 className="text-lg font-semibold">添加连接器</h2>
-                <p className="mt-1 text-xs text-text-muted">类型来自 Agent Server 当前已安装的连接器清单。</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAddOpen(false)}
-                className="ml-auto rounded-full p-2 text-text-muted hover:bg-border"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+        <PanelDialog closeOnBackdrop={false} title="添加连接器" icon={Cable} size="compact" onClose={() => setAddOpen(false)} dismissible={busy !== "add"}>
+          <fieldset disabled={busy === "add"} className="min-w-0">
             <ConnectionImport available={catalog.map(entry => entry.key)} onImport={value => {
               setNewType(value.connectorKey); setNewIdentity(value.identityKey); setNewSettings(JSON.stringify(value.settings, null, 2))
             }} />
             <label className="mt-5 block text-xs font-medium text-text-muted">连接器类型</label>
-            <select
+            <select aria-label="连接器类型"
               value={newType}
               onChange={(event) => setNewType(event.target.value)}
               className="mt-1 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm"
@@ -609,22 +597,23 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
               <p className="mt-2 text-xs leading-5 text-text-muted">{catalogByKey[newType].description}</p>
             )}
             <label className="mt-4 block text-xs font-medium text-text-muted">身份标识</label>
-            <input
-              autoFocus
+            <input aria-label="身份标识"
+              data-initial-focus
               value={newIdentity}
               onChange={(event) => setNewIdentity(event.target.value)}
               placeholder="例如 personal 或 main"
               className="mt-1 h-11 w-full rounded-xl border border-border px-3 text-sm outline-none focus:border-warning/30"
             />
             <label className="mt-4 block text-xs font-medium text-text-muted">设置 JSON</label>
-            <textarea
+            <textarea aria-label="设置 JSON"
               value={newSettings}
               onChange={(event) => setNewSettings(event.target.value)}
               rows={5}
               spellCheck={false}
               className="mt-1 w-full rounded-xl border border-border px-3 py-2 font-mono text-xs outline-none focus:border-warning/30"
             />
-            <div className="mt-6 flex justify-end gap-2">
+            {addError && <p role="alert" className="mt-3 text-sm text-danger">{addError}</p>}
+            <div className="panel-actions">
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
@@ -641,8 +630,8 @@ export function ConnectorPage({ onBack }: { onBack: () => void }) {
                 {busy === "add" ? "添加中…" : "添加"}
               </button>
             </div>
-          </div>
-        </div>
+          </fieldset>
+        </PanelDialog>
       )}
     </main>
   )

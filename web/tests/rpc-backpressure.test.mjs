@@ -23,7 +23,7 @@ class Socket extends EventTarget {
   send(raw) {
     const request = JSON.parse(raw)
     if (request.method === 'initialize') {
-      queueMicrotask(() => this.reply(request.id, { protocolVersion: 2, serverName: 'fixture', serverVersion: '2',
+      queueMicrotask(() => this.reply(request.id, { protocolVersion: 3, serverName: 'fixture', serverVersion: '2',
         agentCoreVersion: 'pi', runtimeOrigin: 'local', capabilities: [] }))
       return
     }

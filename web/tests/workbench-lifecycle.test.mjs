@@ -9,6 +9,25 @@ const {SessionRpcChannels}=await vite.ssrLoadModule('/src/lib/session-rpc-channe
 const values=new Map(),previous=globalThis.localStorage
 globalThis.localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}
 after(async()=>{await vite.close();if(previous)globalThis.localStorage=previous;else delete globalThis.localStorage})
+test('only compact documents and content dominated by very long lines wrap by default', async () => {
+  const { initialFileWrap } = await vite.ssrLoadModule('/src/components/workbench/use-workspace-file-actions.ts')
+  assert.equal(initialFileWrap('字'.repeat(999)), false)
+  assert.equal(initialFileWrap('字'.repeat(1000) + '\r\n'), true)
+  assert.equal(initialFileWrap('x'.repeat(2700) + '\nnext'), false)
+  assert.equal(initialFileWrap('x'.repeat(10000) + '\nnext'), true)
+  assert.equal(initialFileWrap('x'.repeat(10000) + '\r\n' + 'abc\r\n'.repeat(3333)), true)
+  assert.equal(initialFileWrap('x'.repeat(10000) + '\n' + 'abc\n'.repeat(4000)), false)
+})
+test('automatic layout requires compact input in a supported source language', async () => {
+  const { shouldFormatOnOpen } = await vite.ssrLoadModule('/src/components/workbench/use-workspace-file-actions.ts')
+  const html = '<p>report</p>'.repeat(110)
+  assert.equal(shouldFormatOnOpen(html + '\r\n', 'html'), true)
+  assert.equal(shouldFormatOnOpen('<!doctype html>\n' + html, 'html'), true)
+  assert.equal(shouldFormatOnOpen('<p>report</p>\n'.repeat(110), 'html'), false)
+  assert.equal(shouldFormatOnOpen('{"test":true}', 'json'), false)
+  assert.equal(shouldFormatOnOpen(html, 'plaintext'), false)
+  assert.equal(shouldFormatOnOpen(html, 'markdown'), false)
+})
 test('failed saves retain dirty state and successful saves clear only the intended document',async()=>{
   const store=new DocumentLifecycle('a');let saved=0
   store.register('a',{save:async()=>{throw Error('expected failure')}})
@@ -22,8 +41,10 @@ test('drafts are isolated by workspace-account and instance, and saved closed dr
   const first=new DocumentLifecycle('workspace-a:user-a'),second=new DocumentLifecycle('workspace-b:user-a')
   first.writeDraft('draft-1','first');first.writeDraft('draft-2','second')
   assert.equal(second.readDraft('draft-1'),'');assert.equal(first.readDraft('draft-2'),'second')
-  first.remember({id:'draft-1',kind:'chat',sessionId:'',title:'新会话',group:'main'})
+  first.remember({id:'draft-1',sessionId:'',title:'新会话'})
   assert.equal(first.archived()[0].id,'draft-1')
+  values.set(first.scope+':closed-drafts',JSON.stringify({tabs:[{id:'draft-2',kind:'chat',sessionId:'',title:'旧草稿',group:'main'}]}))
+  assert.deepEqual(first.archived(),[{id:'draft-2',sessionId:'',title:'旧草稿'}])
 })
 test('a fresh independent editor does not select an existing conversation while the list hydrates',()=>{
   const session={id:'existing',title:'existing',time:{created:1,updated:1},participants:[]}
